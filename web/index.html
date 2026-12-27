@@ -32,6 +32,23 @@ button.link{all:unset;cursor:pointer;text-decoration:underline;text-underline-of
 .row{display:flex;justify-content:space-between;align-items:center;padding:6px 0}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.controls button{margin:0}
 .board{margin:0 0 10px}label.check{display:flex;align-items:center;gap:8px}tr.out{opacity:.45}details button{margin-top:8px}button:disabled{opacity:.5}
+.wide{display:none}.groups{display:grid;gap:10px}.groups .card{margin:0}.groups h3{margin:0 0 8px}
+.rating{display:grid;grid-template-columns:140px 1fr 54px;gap:8px;align-items:center;padding:2px 0;font-variant-numeric:tabular-nums}.rating b{text-align:right}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar span{display:block;height:100%;background:var(--accent)}
+@media (min-width:900px){
+body{max-width:1320px;padding:24px}
+.wide{display:block}
+#app.shell{display:grid;grid-template-columns:190px minmax(0,1fr);gap:28px;align-items:start}
+.shell nav{grid-template-columns:1fr;gap:6px;top:24px;padding:0}.shell nav button{text-align:left;padding:10px 12px;font-size:14px}
+.page{min-width:0}.page>h2:first-child,.cols>div>h2:first-child{margin-top:0}.page>.card:first-child,.cols>div>.card:first-child{margin-top:0}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;align-items:start}
+.cols.even{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 20px}
+.page .grid.trio{grid-template-columns:repeat(3,1fr)}
+.groups{grid-template-columns:repeat(3,minmax(0,1fr))}
+.clubs{grid-template-columns:repeat(4,1fr)}
+.page button[data-act]{max-width:360px;display:block}
+}
 .warn{color:var(--accent)}summary{cursor:pointer;padding:12px 0;font-weight:600}.quit{margin-top:28px}
 </style></head><body>
 <main id="app"></main>

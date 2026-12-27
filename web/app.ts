@@ -27,7 +27,8 @@ const club = (id: string) => (season?.world ?? db).clubs.find(c => c.id === id)!
 const tag = (id: string) => `<i style="background:${club(id).color}"></i>${esc(club(id).name)}`;
 const overall = (p: Player) => Math.round(M.overall(p));
 const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
-const words = (a: string) => a.replace(/([A-Z])/g, ' $1').toLowerCase();
+const LABELS: Record<string, string> = { offIQ: 'offensive IQ', defIQ: 'defensive IQ', perimeterD: 'perimeter defense', interiorD: 'interior defense', offReb: 'offensive rebounding', defReb: 'defensive rebounding' };
+const words = (a: string) => LABELS[a] ?? a.replace(/([A-Z])/g, ' $1').toLowerCase();
 const pname = (p: Player) => `<button class="link" data-player="${p.id}">${esc(p.name)}</button> <small>${p.pos}</small>${hurt(p)}`;
 const hurt = (p: Player) => { const i = season?.career.injuries[p.id]; return i ? ` <small class="warn">${i.name.toLowerCase()}, ${i.rounds} rd${i.playHurt ? ', playing' : ''}</small>` : ''; };
 const focusSelect = (id: string, value: string, first?: string) => `<select id="${id}">${first ? `<option value="">${first}</option>` : ''}${Object.keys(C.FOCUS).map(f => `<option value="${f}"${f === value ? ' selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}</select>`;
@@ -65,7 +66,7 @@ function box(t: TeamResult) {
 
 function home(s: Season) {
   const g = myGame(s), row = standings(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1];
-  let html = `<div class="card"><small>${stageName(s)}</small>`;
+  let html = `<div class="cols"><div><div class="card"><small>${stageName(s)}</small>`;
   if (s.stage === 'offseason') return summer(s);
   if (s.economy.fired) html += `<h2>The board has fired you</h2><p>Results fell too far below the goal: ${M.GOALS[s.economy.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
   else if (s.stage === 'done') html += `<h2>${tag(s.champion!)} are champions</h2><button data-act="offseason">Go to the offseason</button>`;
@@ -80,9 +81,12 @@ function home(s: Season) {
     const [h, a] = last.teams;
     const q = (t: TeamResult) => `<tr><th>${esc(club(t.clubId).short)}</th>${t.quarters.map(x => `<td>${x}</td>`).join('')}<td class="final">${t.score}</td></tr>`;
     html += `<h2>Your last game</h2>` + scroll(q(h) + q(a)) + box(h) + box(a) + `<details><summary>Play-by-play</summary><ul>${last.events.map(e =>
-      `<li><span>${e.period <= 4 ? 'Q' + e.period : 'OT' + (e.period - 4)} ${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}</span><span>${esc(e.text)}</span><b>${e.score[0]}-${e.score[1]}</b></li>`).join('')}</ul></details>`;
+      `<li><span>${when(e.period, e.clock)}</span><span>${esc(e.text)}</span><b>${e.score[0]}-${e.score[1]}</b></li>`).join('')}</ul></details>`;
   }
-  return html;
+  const e = s.economy, from = Math.max(0, Math.min(pos - 5, row.length - 9));
+  return html + `</div><aside class="wide"><h2>Standings</h2>` + scroll(`<tr><th>Club</th><td>W</td><td>L</td></tr>` + row.slice(from, from + 9).map((r, i) =>
+    `<tr class="${r.id === s.club ? 'me' : ''}"><th>${from + i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td></tr>`).join(''))
+    + `<h2>Board</h2><div class="card">Goal: <b>${M.GOALS[e.goal]}</b><br>Confidence: <b>${Math.round(e.confidence)}%</b><br>Cash: <b class="${e.cash < 0 ? 'warn' : ''}">${M.money(e.cash)}</b></div></aside></div>`;
 }
 
 function summer(s: Season) {
@@ -109,7 +113,7 @@ function history(s: Season) {
 function team(s: Season) {
   const c = s.world.clubs.find(x => x.id === s.club)!, total = Object.values(s.lineup.minutes).reduce((a, b) => a + b, 0);
   const players = [...c.players].sort((a, b) => Number(s.lineup.starters.includes(b.id)) - Number(s.lineup.starters.includes(a.id)) || overall(b) - overall(a));
-  return `<h2>Tactics</h2><div class="grid">`
+  return `<h2>Tactics</h2><div class="grid trio">`
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
@@ -120,7 +124,7 @@ function team(s: Season) {
       <p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p>`
     + players.map(p => `<label>${esc(p.name)} <small>${p.pos}</small><select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
       `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</details><details><summary>All ratings</summary>`
-    + scroll(`<tr><th>Player</th>${ATTRIBUTES.map(a => `<td>${a.replace(/([A-Z])/g, ' $1').toLowerCase()}</td>`).join('')}</tr>` + players.map(p => `<tr><th>${esc(p.name)}</th>${ATTRIBUTES.map(a => `<td>${p.ratings[a]}</td>`).join('')}</tr>`).join(''))
+    + scroll(`<tr><th>Player</th>${ATTRIBUTES.map(a => `<td>${words(a)}</td>`).join('')}</tr>` + players.map(p => `<tr><th>${esc(p.name)}</th>${ATTRIBUTES.map(a => `<td>${p.ratings[a]}</td>`).join('')}</tr>`).join(''))
     + `</details>`;
 }
 
@@ -142,11 +146,11 @@ function games(s: Season) {
 function leaders(s: Season) {
   const info = new Map([...s.world.clubs.flatMap(c => c.players.map(p => [p.id, { p, short: c.short, mine: c.id === s.club }] as const)), ...s.world.freeAgents.map(p => [p.id, { p, short: 'FA', mine: false }] as const)]);
   const minGames = Math.max(1, Math.floor(Math.max(0, ...Object.values(s.stats).map(t => t.g)) / 2));
-  const list = (title: string, f: 'pts'|'reb'|'ast'|'stl'|'blk') => `<h2>${title}</h2>` + scroll(Object.entries(s.stats).filter(([id, t]) => t.g >= minGames && info.has(id))
+  const list = (title: string, f: 'pts'|'reb'|'ast'|'stl'|'blk') => `<section><h2>${title}</h2>` + scroll(Object.entries(s.stats).filter(([id, t]) => t.g >= minGames && info.has(id))
     .sort((a, b) => b[1][f] / b[1].g - a[1][f] / a[1].g).slice(0, 10)
-    .map(([id, t], i) => `<tr class="${info.get(id)!.mine ? 'me' : ''}"><th>${i + 1}. ${esc(info.get(id)!.p.name)} <small>${esc(info.get(id)!.short)}</small></th><td>${(t[f] / t.g).toFixed(1)}</td></tr>`).join(''));
+    .map(([id, t], i) => `<tr class="${info.get(id)!.mine ? 'me' : ''}"><th>${i + 1}. ${esc(info.get(id)!.p.name)} <small>${esc(info.get(id)!.short)}</small></th><td>${(t[f] / t.g).toFixed(1)}</td></tr>`).join('')) + `</section>`;
   if (!Object.keys(s.stats).length) return `<p>Play a game to see leaders.</p>`;
-  return list('Points', 'pts') + list('Rebounds', 'reb') + list('Assists', 'ast') + list('Steals', 'stl') + list('Blocks', 'blk');
+  return `<div class="tiles">` + list('Points', 'pts') + list('Rebounds', 'reb') + list('Assists', 'ast') + list('Steals', 'stl') + list('Blocks', 'blk') + `</div>`;
 }
 
 function market(s: Season) {
@@ -159,11 +163,18 @@ function market(s: Season) {
       `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}</th><td>${range(M.known(s, p, 'overall'))}</td><td>${p.age}</td><td>${M.money(from === 'free' ? M.value(p) : M.buyout(s, p.id))}</td></tr>`).join(''));
 }
 
+const GROUPS = {
+  Scoring: ['layup','dunk','post','midRange','threePoint','freeThrow'], Playmaking: ['passing','handling','vision','offIQ'],
+  Defense: ['perimeterD','interiorD','steal','block','defIQ'], Rebounding: ['offReb','defReb'],
+  Physical: ['speed','strength','jumping','stamina'], Mental: ['composure','workRate','teamwork','leadership'],
+} as const;
+
 function player(s: Season, p: Player) {
   const owner = M.clubOf(s, p.id), own = owner?.id === s.club, c = s.economy.contracts[p.id];
   const ask = M.asking(s, p, offerRole);
-  let html = `<button class="ghost" data-act="back">← Back</button><h2>${esc(p.name)}</h2><p>${p.pos}, age ${p.age}, ${p.height} cm · ${owner ? tag(owner.id) : 'Free agent'}<br>Overall ${range(M.known(s, p, 'overall'))}`
+  const intro = `<button class="ghost" data-act="back">← Back</button><h2>${esc(p.name)}</h2><p>${p.pos}, age ${p.age}, ${p.height} cm · ${owner ? tag(owner.id) : 'Free agent'}<br>Overall ${range(M.known(s, p, 'overall'))}`
     + (c ? ` · ${M.money(c.salary)} a season, ${c.years > 0 ? `${c.years} year${c.years > 1 ? 's' : ''} left` : 'contract expired'}` : '') + `</p>`;
+  let html = '';
   const inj = s.career.injuries[p.id];
   if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${inj.rounds} round(s).`
     + (own && inj.knock ? `<button class="ghost" data-act="hurt">${inj.playHurt ? 'Rest him' : 'Play him hurt'}</button><small>He plays below his level and risks a worse injury.</small>` : '') + `</div>`;
@@ -177,7 +188,11 @@ function player(s: Season, p: Player) {
     <button data-act="offer">${own ? 'Offer new contract' : 'Send offer'}</button>`;
   if (own) html += `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>`;
   else html += `<button class="ghost" data-act="scout">${s.economy.scouting.includes(p.id) ? 'Recall scout' : 'Scout this player'}</button>`;
-  return html + `</div><h3>Ratings</h3>` + scroll(ATTRIBUTES.map(a => `<tr><th>${words(a)}</th><td>${range(M.known(s, p, a))}</td></tr>`).join(''));
+  const groups = Object.entries(GROUPS).map(([title, list]) => `<div class="card"><h3>${title}</h3>` + list.map(a => {
+    const [lo, hi] = M.known(s, p, a);
+    return `<div class="rating"><span>${words(a)}</span><div class="bar"><span style="width:${(lo + hi) / 2}%"></span></div><b>${range([lo, hi])}</b></div>`;
+  }).join('') + `</div>`).join('');
+  return `<div class="cols even"><div>${intro}</div><div>${html}</div></div></div><h3>Ratings</h3><div class="groups">${groups}</div>`;
 }
 
 function finances(s: Season) {
@@ -209,7 +224,7 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
   const onCourt = new Set(me.players.filter(p => p.on).map(p => p.id)), chosen = draft ?? onCourt;
   const option = (id: string, label: string, sel: string) => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(label)}</option>`;
   const team = (i: 0|1) => `<div class="row"><span>${tag(v.sides[i].clubId)}<br><small>Team fouls ${v.sides[i].fouls} · Timeouts ${v.sides[i].timeouts}</small></span><b class="final">${v.score[i]}</b></div>`;
-  let html = `<div class="card board"><small>${v.done ? 'Final' : when(v.period, v.clock)}</small>${team(0)}${team(1)}</div>`;
+  let html = `<div class="cols even"><div><div class="card board"><small>${v.done ? 'Final' : when(v.period, v.clock)}</small>${team(0)}${team(1)}</div>`;
   html += v.done ? `<button data-act="confirm">Continue</button>`
     : `<div class="controls"><button data-go="play">Next play</button><button data-go="two">2 minutes</button><button data-go="quarter">End of quarter</button><button class="ghost" data-go="end">Assistant finishes</button></div>`;
   if (liveNote) html += `<p class="warn" role="status">${esc(liveNote)}</p>`;
@@ -219,7 +234,8 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
     `<tr class="${p.pf >= 5 ? 'out' : ''}"><th>${esc(p.name)} <small>${p.pos}</small></th><td><input type="checkbox" data-five="${p.id}" aria-label="On court ${esc(p.name)}"${chosen.has(p.id) && p.pf < 5 ? ' checked' : ''}${p.pf >= 5 || v.done ? ' disabled' : ''}></td><td class="${p.energy < 60 ? 'warn' : ''}">${p.energy}</td><td>${p.pf}</td><td>${p.pts}</td><td>${Math.round(p.sec / 60)}</td></tr>`).join(''))
     + `<button data-act="sub"${v.done ? ' disabled' : ''}>Make substitution (${chosen.size}/5)</button>`
     + (me.manual ? `<button class="ghost" data-act="assist">Let the assistant substitute</button>` : `<p><small>The assistant is handling substitutions.</small></p>`);
-  if (v.done) return html + panel('subs', 'Your players', subs);
+  html += `</div><div>`;
+  if (v.done) return html + panel('subs', 'Your players', subs) + `</div></div>`;
   const t = me.tactics;
   const pick = (key: keyof Tactics, label: string, opts: string[]) => `<label>${label}<select data-live="${key}">${opts.map(o => option(o, o[0].toUpperCase() + o.slice(1), t[key])).join('')}</select></label>`;
   html += panel('subs', 'Substitutions', subs);
@@ -231,7 +247,7 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
   const theirs = opp.players.filter(p => p.on || me.matchups[p.id] || me.double === p.id);
   html += panel('match', 'Matchups', theirs.map(o => `<label>${esc(o.name)} <small>${o.pos}, ${o.pts} pts</small><select data-guard="${o.id}">${option('', 'Default defender', me.matchups[o.id] ?? '')}${me.players.filter(p => p.on || me.matchups[o.id] === p.id).map(p => option(p.id, p.name, me.matchups[o.id] ?? '')).join('')}</select></label>`).join('')
     + `<label>Double team<select data-live="double">${option('', 'Nobody', me.double)}${opp.players.map(p => option(p.id, `${p.name} (${p.pts} pts)`, me.double)).join('')}</select></label>`);
-  return html;
+  return html + `</div></div>`;
 }
 
 /** Sends a coaching command and remembers it, so the game can be restored later. */
@@ -257,6 +273,7 @@ function advance(to: string) {
 if (season?.live) { coach = liveMatch(season); if (!coach) delete season.live; }
 
 function render() {
+  app.classList.remove('shell');
   // Keep the panels the coach has open when the screen is redrawn.
   app.querySelectorAll<HTMLDetailsElement>('details[data-panel]').forEach(d => d.open ? openPanels.add(d.dataset.panel!) : openPanels.delete(d.dataset.panel!));
   if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
@@ -268,9 +285,10 @@ function render() {
   const views = { home, team, market, finances, table, games, leaders, history };
   const labels = { home: 'Home', team: 'Team', market: 'Market', finances: 'Club', table: 'Table', games: 'Games', leaders: 'Leaders', history: 'History' };
   const p = open ? M.findPlayer(season, open) : undefined;
-  app.innerHTML = `<nav>${Object.entries(labels).map(([k, v]) => `<button data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${v}</button>`).join('')}</nav>`
+  app.classList.add('shell');
+  app.innerHTML = `<nav>${Object.entries(labels).map(([k, v]) => `<button data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${v}</button>`).join('')}</nav><div class="page">`
     + (note ? `<p class="warn">${note}</p>` : '') + (p ? player(season, p) : views[tab as keyof typeof views](season))
-    + (tab === 'home' && !p ? `<p class="quit"><small>${esc(season.world.competition)}</small><button class="ghost" data-act="names">Custom names</button><button class="ghost" data-act="restart">Quit and start over</button></p>` : '');
+    + (tab === 'home' && !p ? `<p class="quit"><small>${esc(season.world.competition)}</small><button class="ghost" data-act="names">Custom names</button><button class="ghost" data-act="restart">Quit and start over</button></p>` : '') + `</div>`;
 }
 
 let confirmQuit = false;
