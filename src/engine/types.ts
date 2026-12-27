@@ -15,7 +15,10 @@ export interface Player {
   hidden: { potential:number; consistency:number; injuryProneness:number; ambition:number; loyalty:number };
   tendencies: { three:number; drive:number; post:number; pass:number }; // 1-100, style not skill
 }
-export interface Club { id:string; name:string; short:string; city:string; color:string; strength:number; players: Player[] }
+export interface Club { id:string; name:string; short:string; city:string; color:string; strength:number; players: Player[];
+  /** Plays in Lithuania (league or cup). */ lt?: boolean;
+  /** Not a member of the continental league. */ noEL?: boolean;
+  /** A lower division guest in the cup. */ lower?: boolean }
 export interface Database { version:1; competition:string; clubs: Club[]; freeAgents: Player[] }
 
 export interface Tactics {

@@ -1,6 +1,7 @@
 import * as D from '../src/engine/deals.ts';
 import data from '../src/data/database.json';
-import { newSeason, upgradeSave, liveMatch, playRound, pending, standings, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
+import { newSeason, upgradeSave, liveMatch, playRound, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
+import { inEL, inLKL, primary, ltStandings, allStats, LT_ROUNDS } from '../src/engine/domestic.ts';
 import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
 import * as N from '../src/engine/names.ts';
@@ -42,22 +43,23 @@ function save() {
   catch { note = 'Progress could not be saved on this device.'; }
 }
 
-const stageName = (s: Season) => ({ regular: `Round ${s.round} of ${ROUNDS}`, playin: 'Play-in', playoffs: `Playoffs, game ${s.round}`, semis: 'Final Four semifinals', final: 'Final', done: 'Season over', offseason: 'Offseason' })[s.stage];
+const LT_NAME = 'Lithuanian League', CUP_NAME = "King's Cup";
+/** Which competition a club's next game belongs to, and how far along it is. */
+function stageName(s: Season) {
+  if (s.stage === 'offseason') return 'Offseason';
+  if (finished(s)) return 'Season over';
+  if (s.slot === 'cup') { const g = pending(s)[0]; return `${CUP_NAME}: ${g?.series === 'Group' ? 'qualifying group' : g?.series?.startsWith('QF') ? 'quarterfinals' : g?.series?.startsWith('SF') ? 'Final Four semifinals' : 'final'}`; }
+  if (s.slot === 'lt') return `${LT_NAME}: ${({ regular: `round ${s.lt!.round} of ${LT_ROUNDS}`, playoffs: `quarterfinals, game ${s.lt!.round}`, semis: `semifinals, game ${s.lt!.round}`, final: `final, game ${s.lt!.round}`, done: 'over' })[s.lt!.stage]}`;
+  const el = { regular: `Round ${s.round} of ${ROUNDS}`, playin: 'Play-in', playoffs: `Playoffs, game ${s.round}`, semis: 'Final Four semifinals', final: 'Final', done: 'Season over', offseason: 'Offseason' }[s.stage];
+  return s.lt ? `${s.world.competition}: ${el[0].toLowerCase()}${el.slice(1)}` : el;
+}
+const table_ = (s: Season) => (primary(s) === 'lt' ? ltStandings(s) : standings(s));
+const inRegular = (s: Season) => (primary(s) === 'lt' ? s.lt!.stage === 'regular' : s.stage === 'regular');
 const scroll = (inner: string) => `<div class="scroll"><table>${inner}</table></div>`;
 const select = (key: keyof Tactics, label: string, opts: [string, string][]) =>
   `<label>${label}<select data-tactic="${key}">${opts.map(([v, t]) => `<option value="${v}"${season!.tactics[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 const myGame = (s: Season) => pending(s).find(g => g.home === s.club || g.away === s.club);
 /** True while the user's club can still play again. */
-function alive(s: Season) {
-  if (s.stage === 'regular') return true;
-  if (myGame(s)) return true;
-  if (s.stage === 'playin') return s.games.some(g => g.series === '7v8' && (g.home === s.club || g.away === s.club));
-  if (s.stage === 'playoffs') {
-    const mine = s.games.filter(g => g.stage === 'playoffs' && (g.home === s.club || g.away === s.club));
-    return mine.filter(g => (g.hs! > g.as! ? g.home : g.away) === s.club).length === 3;
-  }
-  return false;
-}
 
 function box(t: TeamResult) {
   const rows = t.lines.filter(l => l.sec > 0).sort((a, b) => b.sec - a.sec).map(l =>
@@ -81,17 +83,17 @@ function friendlies(s: Season) {
 }
 
 function home(s: Season) {
-  const g = myGame(s), row = standings(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1];
+  const g = myGame(s), row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1];
   let html = `<div class="cols"><div><div class="card"><small>${stageName(s)}</small>`;
   if (s.stage === 'offseason') return summer(s);
   if (s.economy.fired) html += `<h2>The board has fired you</h2><p>Results fell too far below the goal: ${M.GOALS[s.economy.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
-  else if (s.stage === 'done') html += `<h2>${tag(s.champion!)} are champions</h2><button data-act="offseason">Go to the offseason</button>`;
+  else if (finished(s)) html += [[s.world.competition, s.champion], [LT_NAME, s.lt?.champion], [CUP_NAME, s.cup?.champion]].filter(([, id]) => id).map(([n, id]) => `<p>${esc(n!)}</p><h2>${tag(id!)} are champions</h2>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
   else {
     html += g ? `<h2>${tag(g.home)}<br>vs ${tag(g.away)}</h2><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Play instantly</button>` : `<h2>No game for you this round</h2><button data-act="play">Continue</button>`;
-    if (s.stage === 'regular') html += `<button class="ghost" data-act="sim5">Simulate 5 rounds</button>`;
-    else if (!alive(s)) html += `<button class="ghost" data-act="finish">Simulate to the end</button>`;
+    if (inRegular(s)) html += `<button class="ghost" data-act="sim5">Simulate 5 games</button>`;
+    else if (!g) html += `<button class="ghost" data-act="finish">Simulate to the end</button>`;
   }
-  html += `</div>` + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + bids(s) + friendlies(s) + `<p>${tag(s.club)}: record ${me.w}-${me.l}, place ${pos}</p>`;
+  html += `</div>` + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + bids(s) + friendlies(s) + `<p>${tag(s.club)}: record ${me.w}-${me.l}, place ${pos}</p>` + (s.lt && primary(s) === 'el' && inLKL(s.world.clubs.find(c => c.id === s.club)!) ? (() => { const r = ltStandings(s), i = r.findIndex(x => x.id === s.club); return `<p><small>${LT_NAME}: ${r[i].w}-${r[i].l}, place ${i + 1}</small></p>`; })() : '') + ``;
   if (s.economy.news.length) html += `<p><small>Latest: ${esc(s.economy.news[0])}</small></p>`;
   if (last) {
     const [h, a] = last.teams;
@@ -147,27 +149,37 @@ function team(s: Season) {
 }
 
 function table(s: Season) {
-  const zone = (i: number) => (i < 6 ? 'po' : i < 10 ? 'pi' : '');
-  return `<h2>Standings</h2><p>Places 1–6 go to the playoffs, 7–10 to the play-in.</p>` + scroll(`<tr><th>Club</th><td>W</td><td>L</td><td>+/-</td></tr>` + standings(s).map((r, i) =>
-    `<tr class="${zone(i)}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
+  const league = (title: string, note: string, rows: ReturnType<typeof standings>, po: number, pi: number) => `<h2>${esc(title)}</h2><p>${note}</p>` + scroll(`<tr><th>Club</th><td>W</td><td>L</td><td>+/-</td></tr>` + rows.map((r, i) =>
+    `<tr class="${i < po ? 'po' : i < pi ? 'pi' : ''}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
+  const el = league(s.lt ? s.world.competition : 'Standings', 'Places 1–6 go to the playoffs, 7–10 to the play-in.', standings(s), 6, 10);
+  if (!s.lt) return el;
+  const lt = league(LT_NAME, 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8);
+  const cup = `<h2>${CUP_NAME}</h2>` + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
+  return `<div class="cols even"><div>${primary(s) === 'lt' ? lt : el}</div><div>${primary(s) === 'lt' ? el : lt}${cup}</div></div>`;
 }
 
 function games(s: Season) {
   const names = { regular: 'Round', playin: 'Play-in', playoffs: 'Playoffs', semis: 'Semifinal', final: 'Final', done: '', offseason: '' };
-  const row = (g: Game) => `<tr><th>${names[g.stage]} ${g.stage === 'regular' || g.stage === 'playoffs' ? g.round : ''}<br>${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as} <b>${(g.home === s.club) === (g.hs > g.as!) ? 'W' : 'L'}</b>`}</td></tr>`;
-  const post = s.games.filter(g => g.stage !== 'regular');
-  const postRow = (g: Game) => `<tr><th>${names[g.stage]} ${g.series}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`;
-  return (post.length ? `<h2>Postseason</h2>` + scroll(post.map(postRow).join('')) : '')
-    + `<h2>Your schedule</h2>` + scroll(s.games.filter(g => g.stage === 'regular' && (g.home === s.club || g.away === s.club)).map(row).join(''));
+  const mine = (g: Game) => g.home === s.club || g.away === s.club;
+  const list = (title: string, all: Game[], label: (g: Game) => string) => {
+    const own = all.filter(mine);
+    return own.length ? `<h2>${esc(title)}</h2>` + scroll(own.map(g => `<tr><th>${label(g)}<br>${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as} <b>${(g.home === s.club) === (g.hs > g.as!) ? 'W' : 'L'}</b>`}</td></tr>`).join('')) : '';
+  };
+  const label = (g: Game) => (g.stage === 'regular' ? `Round ${g.round}` : `${names[g.stage]} ${g.series}`);
+  const el = list(s.lt ? s.world.competition : 'Your schedule', s.games, label);
+  if (!s.lt) return el;
+  const lt = list(LT_NAME, s.lt.games, label), cup = list(CUP_NAME, s.cup!.games, g => g.series!);
+  return `<div class="cols even"><div>${primary(s) === 'lt' ? lt : el}</div><div>${cup}${primary(s) === 'lt' ? el : lt}</div></div>`;
 }
 
 function leaders(s: Season) {
+  const stats = primary(s) === 'lt' ? s.lt!.stats : s.stats;
   const info = new Map([...s.world.clubs.flatMap(c => c.players.map(p => [p.id, { p, short: c.short, mine: c.id === s.club }] as const)), ...s.world.freeAgents.map(p => [p.id, { p, short: 'FA', mine: false }] as const)]);
-  const minGames = Math.max(1, Math.floor(Math.max(0, ...Object.values(s.stats).map(t => t.g)) / 2));
-  const list = (title: string, f: 'pts'|'reb'|'ast'|'stl'|'blk') => `<section><h2>${title}</h2>` + scroll(Object.entries(s.stats).filter(([id, t]) => t.g >= minGames && info.has(id))
+  const minGames = Math.max(1, Math.floor(Math.max(0, ...Object.values(stats).map(t => t.g)) / 2));
+  const list = (title: string, f: 'pts'|'reb'|'ast'|'stl'|'blk') => `<section><h2>${title}</h2>` + scroll(Object.entries(stats).filter(([id, t]) => t.g >= minGames && info.has(id))
     .sort((a, b) => b[1][f] / b[1].g - a[1][f] / a[1].g).slice(0, 10)
     .map(([id, t], i) => `<tr class="${info.get(id)!.mine ? 'me' : ''}"><th>${i + 1}. ${esc(info.get(id)!.p.name)} <small>${esc(info.get(id)!.short)}</small></th><td>${(t[f] / t.g).toFixed(1)}</td></tr>`).join('')) + `</section>`;
-  if (!Object.keys(s.stats).length) return `<p>Play a game to see leaders.</p>`;
+  if (!Object.keys(stats).length) return `<p>Play a game to see leaders.</p>`;
   return `<div class="tiles">` + list('Points', 'pts') + list('Rebounds', 'reb') + list('Assists', 'ast') + list('Steals', 'stl') + list('Blocks', 'blk') + `</div>`;
 }
 
@@ -307,7 +319,7 @@ function render() {
   if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
   if (naming) { app.innerHTML = names(); return; }
   if (!season) {
-    app.innerHTML = `<h1>Choose your club</h1><p>${esc(db.competition)}. Fictional clubs and players. Your progress is saved on this device.</p><div class="clubs">${db.clubs.map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div><p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
+    app.innerHTML = `<h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], [LT_NAME, db.clubs.filter(c => c.noEL && !c.lower)]].map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}<p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
@@ -377,10 +389,10 @@ app.addEventListener('click', e => {
     else {
       const rounds = act === 'play' ? 1 : act === 'sim5' ? 5 : 99;
       flash = '';
-      for (let i = 0; i < rounds && season.stage !== 'done'; i++) {
+      for (let i = 0; i < rounds && !finished(season); i++) {
         const waiting = season.economy.bids?.length ?? 0;
         last = playRound(season) ?? last;
-        if (act === 'sim5' && (season.stage !== 'regular' || (season.economy.bids?.length ?? 0) > waiting)) break;
+        if (act === 'sim5' && (!inRegular(season) || (season.economy.bids?.length ?? 0) > waiting)) break;
       }
     }
   }

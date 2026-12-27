@@ -30,7 +30,7 @@ export function loanOut(s: Season, id: string): M.Reply {
   if (c.years <= 0) return no('His contract has expired.');
   if (M.roster(s).length <= M.MIN_ROSTER) return no(`You need at least ${M.MIN_ROSTER} players.`);
   // The weakest club where he would be among the ten who play.
-  const to = [...s.world.clubs].filter(x => x.id !== s.club && x.players.length < M.MAX_ROSTER).sort((a, b) => a.strength - b.strength)
+  const to = [...s.world.clubs].filter(x => x.id !== s.club && !x.lower && x.players.length < M.MAX_ROSTER).sort((a, b) => a.strength - b.strength)
     .find(x => M.overall(p) > M.overall(byAbility(x.players)[9] ?? p) - 0.01);
   if (!to) return no('No club would give him enough minutes.');
   M.move(s, id, to.id, { ...c, loan: { from: s.club } });
@@ -70,7 +70,7 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
   const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id)).slice(0, 8);
   if (!players.length) return;
   const p = rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
-  const buyers = s.world.clubs.filter(c => c.id !== s.club && c.strength >= me.strength - 5 && c.players.length < M.MAX_ROSTER
+  const buyers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && c.strength >= me.strength - 5 && c.players.length < M.MAX_ROSTER
     && M.overall(p) > M.overall(byAbility(c.players)[7] ?? p));
   if (!buyers.length) return;
   const buyer = rng.pick(buyers), fee = round10(M.buyout(s, p.id) * (1 + rng.next() * 0.5));
@@ -89,8 +89,8 @@ export function answerBid(s: Season, id: string, accept: boolean): M.Reply {
   return { ok: true, text: `${p.name} was sold for ${M.money(bid.fee)}.` };
 }
 
-export function payBonuses(s: Season, place: number) {
-  if (place > 6) return;
+export function payBonuses(s: Season, madePlayoffs: boolean) {
+  if (!madePlayoffs) return;
   const total = M.roster(s).reduce((t, p) => t + (s.economy.contracts[p.id].bonus ?? 0), 0);
   if (total) M.book(s, 'Playoff bonuses', -total);
 }
@@ -110,7 +110,7 @@ export function nbaExits(s: Season, rng: Rng): string[] {
   return report;
 }
 
-export const preseason = (s: Season) => s.stage === 'regular' && s.round === 1 && !s.games.some(g => g.hs !== undefined);
+export const preseason = (s: Season) => s.stage === 'regular' && s.round === 1 && ![...s.games, ...(s.lt?.games ?? [])].some(g => g.hs !== undefined);
 
 export function friendly(s: Season, clubId: string): M.Reply {
   const e = s.economy, done = (e.friendlies ??= []);

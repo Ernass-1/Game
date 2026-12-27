@@ -1,7 +1,8 @@
 import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
 import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
-import { standings, ROUNDS, type Season, type Game, type Stage } from './season.ts';
+import { standings, ROUNDS, type Season, type Game, type Stage, type Slot } from './season.ts';
+import { inEL, inLKL, primary, ltStandings, LT_ROUNDS } from './domestic.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
 
 // All money is in thousands of euros.
@@ -31,15 +32,20 @@ export const clubOf = (s: Season, id: string): Club | undefined => s.world.clubs
 export const findPlayer = (s: Season, id: string): Player | undefined => clubOf(s, id)?.players.find(p => p.id === id) ?? s.world.freeAgents.find(p => p.id === id);
 export const windowOpen = (s: Season) => s.stage === 'offseason' || (s.stage === 'regular' && s.round <= DEADLINE);
 
-export const GOALS: Record<number, string> = { 1: 'Win the title', 6: 'Reach the playoffs', 10: 'Reach the play-in', 17: 'Avoid the bottom three' };
-const goalFor = (rank: number) => (rank <= 2 ? 1 : rank <= 6 ? 6 : rank <= 12 ? 10 : 17);
-const rankByStrength = (s: Season) => [...s.world.clubs].sort((a, b) => b.strength - a.strength).findIndex(c => c.id === s.club) + 1;
+export const GOALS: Record<number, string> = { 1: 'Win the title', 4: 'Reach the league semifinals', 6: 'Reach the playoffs', 8: 'Reach the league playoffs', 9: 'Avoid last place', 10: 'Reach the play-in', 17: 'Avoid the bottom three' };
+/** What the board asks for, judged by how the squad compares in the club's main competition. */
+export function boardGoal(s: Season) {
+  const lt = primary(s) === 'lt';
+  const rank = s.world.clubs.filter(c => (lt ? inLKL(c) : inEL(c))).sort((a, b) => b.strength - a.strength).findIndex(c => c.id === s.club) + 1;
+  if (lt) return rank <= 1 ? 1 : rank <= 3 ? 4 : rank <= 7 ? 8 : 9;
+  return rank <= 2 ? 1 : rank <= 6 ? 6 : rank <= 12 ? 10 : 17;
+}
 
 export function startEconomy(s: Season): Economy {
   const rng = new Rng(s.seed ^ 0x51ab);
   const contracts: Record<string, Contract> = {};
   for (const c of s.world.clubs) for (const p of c.players) contracts[p.id] = { salary: round10(value(p) * (0.9 + rng.next() * 0.2)), years: rng.int(1, p.age > 31 ? 2 : 3) };
-  const e: Economy = { contracts, cash: 0, salaryBudget: 0, ledger: [], news: [], scouting: [], knowledge: {}, goal: goalFor(rankByStrength(s)), confidence: 60, fired: false };
+  const e: Economy = { contracts, cash: 0, salaryBudget: 0, ledger: [], news: [], scouting: [], knowledge: {}, goal: boardGoal(s), confidence: 60, fired: false };
   const wages = s.world.clubs.find(c => c.id === s.club)!.players.reduce((t, p) => t + contracts[p.id].salary, 0);
   e.salaryBudget = round10(wages * 1.12);
   e.cash = round10(wages * 0.2);
@@ -59,13 +65,15 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   const e = s.economy, me = s.world.clubs.find(c => c.id === s.club)!;
   const mine = played.find(g => g.home === s.club || g.away === s.club);
   const won = mine ? (mine.home === s.club) === (mine.hs! > mine.as!) : false;
+  const lt = primary(s) === 'lt', inRegular = lt ? s.lt!.stage === 'regular' : s.stage === 'regular';
+  const table = () => (lt ? ltStandings(s) : standings(s));
   const size = e.salaryBudget; // bigger clubs have bigger crowds and sponsors
-  if (mine && mine.home === s.club && stage !== 'semis' && stage !== 'final') book(s, 'Tickets', size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
+  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) book(s, 'Tickets', size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
   if (mine && won) book(s, 'Prize money', size * (stage === 'regular' ? 0.004 : 0.012));
-  if (s.champion === s.club) book(s, 'Champions bonus', size * 0.15);
+  if ((lt ? s.lt!.champion : s.champion) === s.club) book(s, 'Champions bonus', size * 0.15);
   if (stage === 'regular') {
     book(s, 'Sponsors and TV', size * 0.025);
-    book(s, 'Salaries', -payroll(s) / ROUNDS);
+    book(s, 'Salaries', -payroll(s) / (lt ? LT_ROUNDS : ROUNDS));
     book(s, 'Staff, travel and arena', -size * 0.009);
   }
   for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25);
@@ -79,15 +87,32 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
     e.confidence = Math.max(0, Math.min(100, e.confidence));
   }
   if (stage === 'regular') {
-    const place = standings(s).findIndex(r => r.id === s.club) + 1;
-    if (s.stage !== 'regular') e.confidence = Math.max(0, Math.min(100, e.confidence + (place <= e.goal || (e.goal === 1 && place <= 4) ? 10 : -25)));
-    if (s.stage !== 'regular') payBonuses(s, place);
+    const place = table().findIndex(r => r.id === s.club) + 1;
+    if (!inRegular) e.confidence = Math.max(0, Math.min(100, e.confidence + (place <= e.goal || (e.goal === 1 && place <= 4) ? 10 : -25)));
+    if (!inRegular) payBonuses(s, place <= (lt ? 8 : 6));
     aiMoves(s);
     makeBid(s, new Rng((s.seed + s.round * 7907) >>> 0), 0.12);
   }
   // No board keeps a coach who has barely won a game by mid-season.
-  const wins = stage === 'regular' ? standings(s).find(r => r.id === s.club)!.w : Infinity;
-  if ((e.confidence < 12 && (s.stage !== 'regular' || s.round > 15)) || (s.round > 20 && wins <= 2)) e.fired = true;
+  const wins = stage === 'regular' ? table().find(r => r.id === s.club)!.w : Infinity;
+  const played_ = lt ? s.lt!.round : s.round;
+  if ((e.confidence < 12 && (!inRegular || played_ > 15)) || (played_ > 20 && wins <= 2 && inRegular)) e.fired = true;
+}
+
+/** Games outside the club's main competition: gate money, prizes and a smaller say in the board's mood. */
+export function afterSecondary(s: Season, slot: Slot, played: Game[]) {
+  const mine = played.find(g => g.home === s.club || g.away === s.club);
+  if (!mine) return;
+  const e = s.economy, won = (mine.home === s.club) === (mine.hs! > mine.as!), size = e.salaryBudget;
+  const name = slot === 'cup' ? 'Cup' : slot === 'lt' ? 'League' : 'Continental';
+  if (mine.home === s.club) book(s, `${name} tickets`, size * 0.004);
+  if (won) book(s, `${name} prize money`, size * 0.002);
+  const comp = slot === 'cup' ? s.cup : s.lt;
+  if (comp?.champion === s.club) book(s, `${name} champions bonus`, size * (slot === 'cup' ? 0.03 : 0.06));
+  const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;
+  const foe = mine.home === s.club ? mine.away : mine.home;
+  const expected = 1 / (1 + Math.exp(-(strength(s.club) - strength(foe) + (mine.home === s.club ? 2 : -2)) / 4));
+  e.confidence = Math.max(0, Math.min(100, e.confidence + (Number(won) - expected) * 3));
 }
 
 /** AI clubs occasionally replace their weakest player with a better free agent. */

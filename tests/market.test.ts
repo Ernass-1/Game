@@ -33,7 +33,7 @@ test('others are shown as ranges that contain the truth; scouting narrows them',
   const [lo, hi] = M.known(s, p, 'overall');
   assert.ok(hi > lo && lo <= Math.round(M.overall(p)) && hi >= Math.round(M.overall(p)));
   M.toggleScout(s, p.id);
-  for (let i = 0; i < 4; i++) playRound(s);
+  for (let i = 0; i < 8; i++) playRound(s);
   if (M.clubOf(s, p.id) === undefined) { const [a, b] = M.known(s, p, 'overall'); assert.equal(a, b); }
 });
 
@@ -49,7 +49,7 @@ test('window closes, and every club keeps a playable squad all season', () => {
 test('a season saved before transfers existed still loads and plays', () => {
   const s = newSeason(d, 'zal', 1);
   playRound(s);
-  const { world, economy, ...rest } = s;
+  const { world, economy, lt, cup, week, slot, ...rest } = s;
   const up = upgradeSave(d, structuredClone({ ...rest, version: 1 }));
   assert.equal(up.round, 2);
   playRound(up);

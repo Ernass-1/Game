@@ -38,9 +38,7 @@ for (const line of readFileSync(new URL('../src/data/rosters.txt', import.meta.u
 }
 const STYLE: Record<string, Attribute[]> = { s: ['threePoint','freeThrow','midRange'], p: ['passing','vision','handling','offIQ'], d: ['perimeterD','interiorD','steal','defIQ'], r: ['offReb','defReb','block','strength'] };
 
-const out: Club[] = clubs.map(([id, name, short, city, color]) => {
-  const players: Player[] = rosters[id].map(([full, position, height, years, rated, style = ''], i) => {
-    const pos = position as Position, age = Number(years), level = Number(rated);
+function make(rng: Rng, id: string, [full, position, height, years, rated, style = '']: string[]): Player {    const pos = position as Position, age = Number(years), level = Number(rated);
     used.add(full);
     const offsets = ATTRIBUTES.map(a => (shape[pos][a] ?? 0) + ([...style].some(c => STYLE[c].includes(a)) ? 8 : 0) + rng.normal(0, 5));
     // Centre the offsets so that the overall rating matches the listed level.
@@ -48,16 +46,22 @@ const out: Club[] = clubs.map(([id, name, short, city, color]) => {
     const ratings = Object.fromEntries(ATTRIBUTES.map((a, j) => [a, clamp(level + offsets[j] - mean)])) as Player['ratings'];
     const big = pos === 'C' || pos === 'PF', three = style.includes('s') ? 14 : 0;
     return {
-      id: `${id}-p${i + 1}`, name: full, age, pos, height: Number(height), ratings,
+      id: id, name: full, age, pos, height: Number(height), ratings,
       hidden: { potential: clamp(level + Math.max(0, 28 - age) * 1.4 + rng.normal(0, 3)), consistency: clamp(rng.normal(level - 10, 8)),
         injuryProneness: clamp(rng.normal(40 + Math.max(0, age - 32) * 3, 12)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
       tendencies: { three: clamp(rng.normal(pos === 'C' ? 18 : pos === 'PF' ? 45 : 62, 8) + three), drive: clamp(rng.normal(big ? 40 : 60, 10)),
         post: clamp(rng.normal(big ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 78 : 45, 8) + (style.includes('p') ? 10 : 0)) },
     };
-  });
-  // A club is as strong as its ten best players.
+}
+// A club is as strong as its ten best players.
+const strengthOf = (players: Player[]) => {
   const top = players.map(p => ATTRIBUTES.reduce((t, a) => t + p.ratings[a], 0) / ATTRIBUTES.length).sort((a, b) => b - a).slice(0, 10);
-  return { id, name, short, city, color, strength: Math.round(top.reduce((a, b) => a + b, 0) / 10), players };
+  return Math.round(top.reduce((a, b) => a + b, 0) / 10);
+};
+
+const out: Club[] = clubs.map(([id, name, short, city, color]) => {
+  const players = rosters[id].map((row, i) => { used.add(row[0]); return make(rng, `${id}-p${i + 1}`, row); });
+  return { id, name, short, city, color, strength: strengthOf(players), players, ...(id === 'zal' && { lt: true }) };
 });
 
 // Unsigned players: experienced free agents and young prospects.
@@ -75,6 +79,24 @@ const freeAgents: Player[] = Array.from({ length: 60 }, (_, i) => {
     tendencies: { three: clamp(rng.normal(pos === 'C' ? 20 : pos === 'PF' ? 45 : 65, 10)), drive: clamp(rng.normal(55, 12)), post: clamp(rng.normal(pos === 'C' || pos === 'PF' ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 80 : 45, 10)) },
   };
 });
+// Lithuanian clubs have their own generator, so that adding them changes nothing above.
+const rng2 = new Rng(1253);
+const heightsOf = (pos: Position) => String(rng2.int(...heights[pos]));
+for (const block of readFileSync(new URL('../src/data/rosters-lt.txt', import.meta.url), 'utf8').split('\n').filter(l => l.trim() && !l.startsWith('#')).join('\n').split('@').slice(1)) {
+  const [head, ...rows] = block.trim().split('\n');
+  const [id, name, short, city, color, fill, flag] = head.split('|');
+  const players = rows.map((row, i) => { const r = row.split('|'); used.add(r[0]); return make(rng2, `${id}-p${i + 1}`, r); });
+  while (players.length < 12) {
+    const count = (pos: Position) => players.filter(p => p.pos === pos).length;
+    const pos = (['PG','SG','SF','PF','C'] as const).reduce((a, b) => (count(b) < count(a) ? b : a));
+    let full = '';
+    do { const pool = names[rng2.chance(0.85) ? 'lt' : 'us']; full = `${rng2.pick(pool[0])} ${rng2.pick(pool[1])}`; } while (used.has(full));
+    used.add(full);
+    const age = rng2.int(19, 33);
+    players.push(make(rng2, `${id}-p${players.length + 1}`, [full, pos, heightsOf(pos), String(age), String(Math.round(rng2.normal(Number(fill), 3)))]));
+  }
+  out.push({ id, name, short, city, color, strength: strengthOf(players), players, lt: true, noEL: true, ...(flag === 'lower' && { lower: true }) });
+}
 const db: Database = { version: 1, competition: 'Continental League', clubs: out, freeAgents };
 writeFileSync(new URL('../src/data/database.json', import.meta.url), JSON.stringify(db));
 console.log(out.length, 'clubs,', out.reduce((n, c) => n + c.players.length, 0), 'players');

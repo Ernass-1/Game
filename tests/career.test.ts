@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import db from '../src/data/database.json' with { type: 'json' };
-import { newSeason, playRound, upgradeSave } from '../src/engine/season.ts';
+import { newSeason, playRound, upgradeSave, finished } from '../src/engine/season.ts';
 import * as C from '../src/engine/career.ts';
 import * as M from '../src/engine/market.ts';
 import type { Database } from '../src/engine/types.ts';
@@ -13,7 +13,7 @@ test('a 15-season career stays playable and balanced', () => {
   const start = level(), levels: number[] = [];
   for (let y = 0; y < 15; y++) {
     let steps = 0, points = 0, games = 0;
-    while (s.stage !== 'done') { playRound(s); s.economy.fired = false; assert.ok(++steps < 60); }
+    while (!finished(s)) { playRound(s); s.economy.fired = false; assert.ok(++steps < 140); }
     for (const g of s.games) { points += g.hs! + g.as!; games += 2; }
     assert.ok(points / games > 76 && points / games < 98, `scoring ${points / games}`);
     C.startOffseason(s);
@@ -42,7 +42,7 @@ test('injured players sit out without changing the saved lineup', () => {
 test('a fired coach can take another job; older saves upgrade', () => {
   const s = newSeason(d, 'zal', 5);
   playRound(s);
-  const { career, ...rest } = s;
+  const { career, lt, cup, week, slot, ...rest } = s;
   const up = upgradeSave(d, structuredClone({ ...rest, version: 2 }));
   up.economy.fired = true;
   C.startOffseason(up);
