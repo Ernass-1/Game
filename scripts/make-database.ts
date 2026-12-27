@@ -1,5 +1,5 @@
-// Builds src/data/database.json. Player names here are fully invented placeholders.
-import { writeFileSync } from 'node:fs';
+// Builds src/data/database.json from src/data/rosters.txt. Free agents are fully invented.
+import { readFileSync, writeFileSync } from 'node:fs';
 import namePools from '../src/data/names.json' with { type: 'json' };
 import { Rng } from '../src/engine/rng.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player, type Position, type Database } from '../src/engine/types.ts';
@@ -29,28 +29,37 @@ const shape: Record<Position, Partial<Record<Attribute, number>>> = {
   C:  { offReb:13, defReb:13, block:14, interiorD:12, post:11, dunk:12, strength:13, jumping:2, handling:-22, passing:-9, vision:-9, threePoint:-22, midRange:-8, speed:-12, steal:-10, perimeterD:-12, freeThrow:-8 },
 };
 const heights: Record<Position, [number, number]> = { PG:[183,194], SG:[190,199], SF:[196,204], PF:[202,210], C:[208,218] };
-const slots: Position[] = ['PG','SG','SF','PF','C','PG','SG','SF','PF','C','PG','SF'];
 const used = new Set<string>();
+const rosters: Record<string, string[][]> = {};
+let current = '';
+for (const line of readFileSync(new URL('../src/data/rosters.txt', import.meta.url), 'utf8').split('\n')) {
+  if (line.startsWith('@')) rosters[(current = line.slice(1).trim())] = [];
+  else if (line.trim() && !line.startsWith('#')) rosters[current].push(line.trim().split('|'));
+}
+const STYLE: Record<string, Attribute[]> = { s: ['threePoint','freeThrow','midRange'], p: ['passing','vision','handling','offIQ'], d: ['perimeterD','interiorD','steal','defIQ'], r: ['offReb','defReb','block','strength'] };
 
-const out: Club[] = clubs.map(([id, name, short, city, color, nat, strength]) => {
-  const players: Player[] = slots.map((pos, i) => {
-    const level = strength + (i < 5 ? 3 : i < 10 ? -5 : -13) + rng.normal(0, 3);
-    let full = '';
-    do { const pool = names[rng.chance(0.45) ? 'us' : nat]; full = `${rng.pick(pool[0])} ${rng.pick(pool[1])}`; } while (used.has(full));
+const out: Club[] = clubs.map(([id, name, short, city, color]) => {
+  const players: Player[] = rosters[id].map(([full, position, height, years, rated, style = ''], i) => {
+    const pos = position as Position, age = Number(years), level = Number(rated);
     used.add(full);
-    const age = i >= 10 ? rng.int(18, 23) : rng.int(21, 35);
-    const ratings = Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(level + (shape[pos][a] ?? 0) + rng.normal(0, 7))])) as Player['ratings'];
-    const big = pos === 'C' || pos === 'PF';
+    const offsets = ATTRIBUTES.map(a => (shape[pos][a] ?? 0) + ([...style].some(c => STYLE[c].includes(a)) ? 8 : 0) + rng.normal(0, 5));
+    // Centre the offsets so that the overall rating matches the listed level.
+    const mean = offsets.reduce((t, v) => t + v, 0) / offsets.length;
+    const ratings = Object.fromEntries(ATTRIBUTES.map((a, j) => [a, clamp(level + offsets[j] - mean)])) as Player['ratings'];
+    const big = pos === 'C' || pos === 'PF', three = style.includes('s') ? 14 : 0;
     return {
-      id: `${id}-${i + 1}`, name: full, age, pos, height: rng.int(...heights[pos]), ratings,
-      hidden: { potential: clamp(level + Math.max(0, 30 - age) * 1.6 + rng.normal(0, 4)), consistency: clamp(rng.normal(65, 12)),
-        injuryProneness: clamp(rng.normal(40, 15)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
-      tendencies: { three: clamp(rng.normal(pos === 'C' ? 20 : pos === 'PF' ? 45 : 65, 10)), drive: clamp(rng.normal(big ? 40 : 60, 12)),
-        post: clamp(rng.normal(big ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 80 : 45, 10)) },
+      id: `${id}-p${i + 1}`, name: full, age, pos, height: Number(height), ratings,
+      hidden: { potential: clamp(level + Math.max(0, 28 - age) * 1.4 + rng.normal(0, 3)), consistency: clamp(rng.normal(level - 10, 8)),
+        injuryProneness: clamp(rng.normal(40 + Math.max(0, age - 32) * 3, 12)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
+      tendencies: { three: clamp(rng.normal(pos === 'C' ? 18 : pos === 'PF' ? 45 : 62, 8) + three), drive: clamp(rng.normal(big ? 40 : 60, 10)),
+        post: clamp(rng.normal(big ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 78 : 45, 8) + (style.includes('p') ? 10 : 0)) },
     };
   });
-  return { id, name, short, city, color, strength, players };
+  // A club is as strong as its ten best players.
+  const top = players.map(p => ATTRIBUTES.reduce((t, a) => t + p.ratings[a], 0) / ATTRIBUTES.length).sort((a, b) => b - a).slice(0, 10);
+  return { id, name, short, city, color, strength: Math.round(top.reduce((a, b) => a + b, 0) / 10), players };
 });
+
 // Unsigned players: experienced free agents and young prospects.
 const nats = Object.keys(names);
 const freeAgents: Player[] = Array.from({ length: 60 }, (_, i) => {

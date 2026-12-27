@@ -9,6 +9,7 @@ const everyone = (s: ReturnType<typeof newSeason>) => [...s.world.clubs.flatMap(
 
 test('signing, releasing and buying keep players, money and lineup consistent', () => {
   const s = newSeason(d, 'zal', 4);
+  const total = everyone(s).length;
   const fa = [...s.world.freeAgents].sort((a, b) => M.value(a) - M.value(b))[0];
   assert.equal(M.offer(s, fa.id, 1, 1, 'bench').ok, false);
   assert.equal(M.offer(s, fa.id, 999999, 1, 'bench').ok, false);
@@ -23,8 +24,8 @@ test('signing, releasing and buying keep players, money and lineup consistent', 
   s.economy.salaryBudget += 100000; s.economy.cash += 100000;
   assert.equal(M.offer(s, target.id, M.asking(s, target, 'rotation') * 2, 1, 'rotation').ok, true);
   assert.equal(s.economy.cash, cash + 100000 - fee);
-  assert.equal(new Set(everyone(s)).size, 300);
-  assert.equal(everyone(s).length, 300);
+  assert.equal(new Set(everyone(s)).size, total);
+  assert.equal(everyone(s).length, total);
 });
 
 test('others are shown as ranges that contain the truth; scouting narrows them', () => {

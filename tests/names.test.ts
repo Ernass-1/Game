@@ -18,18 +18,18 @@ test('renaming changes names only, and can be undone', () => {
   const s = newSeason(d, 'zal', 2);
   playRound(s);
   const before = structuredClone(s);
-  const { pack } = parseNames('type,id,name,short,color\nleague,,My League\nclub,zal,"Žalia, giria",ŽG,#008000\nplayer,zal-1,Jonas Jonaitis\n', d);
+  const { pack } = parseNames('type,id,name,short,color\nleague,,My League\nclub,zal,"Žalia, giria",ŽG,#008000\nplayer,zal-p1,Jonas Jonaitis\n', d);
   renameSeason(s, d, pack);
   const c = s.world.clubs.find(x => x.id === 'zal')!;
   assert.equal(c.name, 'Žalia, giria');
-  assert.equal(c.players.find(p => p.id === 'zal-1')!.name, 'Jonas Jonaitis');
+  assert.equal(c.players.find(p => p.id === 'zal-p1')!.name, 'Jonas Jonaitis');
   assert.equal(s.world.competition, 'My League');
   renameSeason(s, d);
   assert.deepEqual(s, before);
 });
 
 test('bad files are rejected with a line number', () => {
-  for (const line of ['club,nope,X', 'player,zzz,X', 'club,zal,X,TOOLONG', 'club,zal,X,X,red;}', 'thing,a,b', 'player,zal-1,']) {
+  for (const line of ['club,nope,X', 'player,zzz,X', 'club,zal,X,TOOLONG', 'club,zal,X,X,red;}', 'thing,a,b', 'player,zal-p1,']) {
     const r = parseNames('type,id,name,short,color\n' + line, d);
     assert.equal(r.pack, undefined, line);
     assert.match(r.errors[0], /^Line 2/);

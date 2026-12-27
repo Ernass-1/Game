@@ -262,7 +262,7 @@ function render() {
   if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
   if (naming) { app.innerHTML = names(); return; }
   if (!season) {
-    app.innerHTML = `<h1>Choose your club</h1><p>${esc(db.competition)}. Fictional clubs and placeholder players. Your progress is saved on this device.</p><div class="clubs">${db.clubs.map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div><p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
+    app.innerHTML = `<h1>Choose your club</h1><p>${esc(db.competition)}. Fictional clubs and players. Your progress is saved on this device.</p><div class="clubs">${db.clubs.map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div><p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
