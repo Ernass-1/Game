@@ -1,3 +1,4 @@
+import { returnLoans, nbaExits, makeBid } from './deals.ts';
 import namePools from '../data/names.json' with { type: 'json' };
 import { Rng } from './rng.ts';
 import { defaultLineup, type Lineup } from './match.ts';
@@ -169,6 +170,9 @@ export function startOffseason(s: Season) {
     s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== p.id);
   }
 
+  returnLoans(s);
+  k.report.push(...nbaExits(s, rng));
+
   // New generation, and trim the weakest unsigned players so the pool stays a manageable size.
   const positions: Position[] = ['PG','SG','SF','PF','C'];
   for (let i = 0; i < 30; i++) s.world.freeAgents.push(youth(s, rng, i, positions[i % 5]));
@@ -194,6 +198,8 @@ export function startOffseason(s: Season) {
   if (e.cash > e.salaryBudget * 0.6) { const taken = Math.round(e.cash - e.salaryBudget * 0.6); e.cash -= taken; k.report.push(`The owner took ${M.money(taken)} of spare cash out of the club.`); }
   k.report.push(`New salary budget: ${M.money(e.salaryBudget)}.`);
 
+  e.bids = [];
+  makeBid(s, rng, 0.7);
   M.fixLineup(s);
   const strength = s.world.clubs.find(c => c.id === s.club)!.strength;
   k.offers = s.world.clubs.filter(c => c.id !== s.club && (e.fired ? c.strength <= strength : c.strength > strength && c.strength <= 58 + k.reputation * 0.3))
@@ -208,7 +214,7 @@ export function takeJob(s: Season, clubId: string) {
   s.club = clubId;
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
-  Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], scouting: [], knowledge: {}, confidence: 60, fired: false });
+  Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false });
   s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 
@@ -239,6 +245,7 @@ export function startNextSeason(s: Season): boolean {
   }
   for (const c of s.world.clubs) c.strength = Math.round(squadLevel(c) + k.baseline[c.id]);
   M.fixLineup(s);
+  e.bids = []; e.friendlies = [];
   k.year++; k.offers = []; k.developedHalf = false;
   s.stats = {}; s.seeds = []; s.champion = undefined; s.stage = 'regular'; s.round = 1;
   s.games = makeSchedule(s.world.clubs.map(c => c.id), (s.seed + k.year) >>> 0);

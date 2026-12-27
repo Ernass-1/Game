@@ -1,16 +1,18 @@
 import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
+import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
 import { standings, ROUNDS, type Season, type Game, type Stage } from './season.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
 
 // All money is in thousands of euros.
-export interface Contract { salary: number; years: number }
+export interface Contract { salary: number; years: number; bonus?: number; nba?: boolean; loan?: { from: string } }
 export interface Entry { round: string; text: string; amount: number }
 export interface Economy {
   contracts: Record<string, Contract>; cash: number; salaryBudget: number;
   ledger: Entry[]; news: string[];
   scouting: string[]; knowledge: Record<string, number>;
   goal: number; confidence: number; fired: boolean;
+  bids?: Bid[]; friendlies?: Friendly[];
 }
 export type Role = 'star'|'starter'|'rotation'|'bench';
 export const DEADLINE = 28, MIN_ROSTER = 10, MAX_ROSTER = 16, MAX_SCOUTED = 3;
@@ -79,7 +81,9 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   if (stage === 'regular') {
     const place = standings(s).findIndex(r => r.id === s.club) + 1;
     if (s.stage !== 'regular') e.confidence = Math.max(0, Math.min(100, e.confidence + (place <= e.goal || (e.goal === 1 && place <= 4) ? 10 : -25)));
+    if (s.stage !== 'regular') payBonuses(s, place);
     aiMoves(s);
+    makeBid(s, new Rng((s.seed + s.round * 7907) >>> 0), 0.12);
   }
   // No board keeps a coach who has barely won a game by mid-season.
   const wins = stage === 'regular' ? standings(s).find(r => r.id === s.club)!.w : Infinity;
@@ -92,7 +96,7 @@ function aiMoves(s: Season) {
   const rng = new Rng((s.seed + s.round * 104729) >>> 0);
   for (const c of s.world.clubs) {
     if (c.id === s.club || !rng.chance(c.players.length < 12 ? 0.8 : 0.04)) continue;
-    const worst = [...c.players].sort((a, b) => overall(a) - overall(b))[0];
+    const worst = c.players.filter(p => !s.economy.contracts[p.id].loan).sort((a, b) => overall(a) - overall(b))[0];
     const cap = payroll(s, c.id) * 0.12;
     const target = s.world.freeAgents.filter(p => value(p) <= cap && (c.players.length < 12 || overall(p) > overall(worst) + 3) && !s.economy.scouting.includes(p.id))
       .sort((a, b) => overall(b) - overall(a))[0];
@@ -152,12 +156,15 @@ export const releaseCost = (s: Season, id: string) => s.stage === 'offseason' &&
 export interface Reply { ok: boolean; text: string }
 const no = (text: string): Reply => ({ ok: false, text });
 
-export function offer(s: Season, id: string, salary: number, years: number, role: Role): Reply {
+export function offer(s: Season, id: string, salary: number, years: number, role: Role, extra: { bonus?: number; nba?: boolean } = {}): Reply {
   const p = findPlayer(s, id);
   if (!p) return no('Player not found.');
   if (!Number.isFinite(salary) || salary <= 0 || ![1,2,3].includes(years)) return no('Enter a salary and contract length.');
   const from = clubOf(s, id), own = from?.id === s.club, e = s.economy;
   const fee = from && !own ? buyout(s, id) : 0;
+  const bonus = Math.round(extra.bonus ?? 0), nba = !!extra.nba;
+  if (bonus < 0 || bonus > salary * 0.5) return no('The playoff bonus can be at most half the salary.');
+  if (e.contracts[id]?.loan) return no(`${p.name} is on loan until the end of the season.`);
   if (own && s.stage === 'offseason' && s.career.refused.includes(id)) return no(`${p.name} has decided to leave.`);
   if (!own) {
     if (!windowOpen(s)) return no(`The transfer window closed after round ${DEADLINE}.`);
@@ -168,11 +175,14 @@ export function offer(s: Season, id: string, salary: number, years: number, role
   const counted = own && e.contracts[id].years > 0 ? e.contracts[id].salary : 0;
   const after = payroll(s) + salary - counted;
   if (after > e.salaryBudget) return no(`The board refuses: salaries would be ${money(after)}, the budget is ${money(e.salaryBudget)}.`);
-  const want = asking(s, p, role) * (years === 3 && p.age < 25 ? 1.06 : years === 1 && p.age > 30 ? 1.05 : 1);
-  if (salary < want * 0.97) return no(salary < want * 0.75 ? `${p.name}'s agent calls the offer far too low.` : `${p.name} wants a bit more money for that role.`);
-  if (own) { e.contracts[id] = { salary, years }; return { ok: true, text: `${p.name} signed a new contract.` }; }
+  const want = asking(s, p, role) * (years === 3 && p.age < 25 ? 1.06 : years === 1 && p.age > 30 ? 1.05 : 1) * (wantsNba(p) && !nba ? 1.15 : nba ? 0.95 : 1);
+  const worth = salary + bonus * 0.6; // a bonus is not certain money
+  if (worth < want * 0.97 && wantsNba(p) && !nba && worth >= want / 1.15 * 0.97) return no(`${p.name} wants an NBA exit clause, or a lot more money.`);
+  if (worth < want * 0.97) return no(worth < want * 0.75 ? `${p.name}'s agent calls the offer far too low.` : `${p.name} wants a bit more money for that role.`);
+  const contract: Contract = { salary, years, ...(bonus && { bonus }), ...(nba && { nba }) };
+  if (own) { e.contracts[id] = contract; return { ok: true, text: `${p.name} signed a new contract.` }; }
   if (fee) book(s, `Buyout: ${p.name}`, -fee);
-  move(s, id, s.club, { salary, years });
+  move(s, id, s.club, contract);
   delete e.knowledge[id];
   e.scouting = e.scouting.filter(x => x !== id);
   return { ok: true, text: `${p.name} has joined your club.` };
@@ -181,6 +191,7 @@ export function offer(s: Season, id: string, salary: number, years: number, role
 export function release(s: Season, id: string): Reply {
   if (clubOf(s, id)?.id !== s.club) return no('Not your player.');
   if (roster(s).length <= MIN_ROSTER) return no(`You need at least ${MIN_ROSTER} players.`);
+  if (s.economy.contracts[id].loan) return no('He is only here on loan.');
   const p = findPlayer(s, id)!, cost = releaseCost(s, id);
   if (cost) book(s, `Release: ${p.name}`, -cost);
   move(s, id, undefined);
