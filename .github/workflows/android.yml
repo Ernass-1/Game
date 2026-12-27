@@ -1,0 +1,46 @@
+name: Android app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # A new version only installs over the old one (keeping saves) if both are signed with the same key.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npm run tauri -- android init --ci
+      - run: npm run tauri -- icon src-tauri/icons/icon.png
+      - run: cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/com/ernass/basketballmanager/MainActivity.kt
+      - run: npm run tauri -- android build --apk --debug --target aarch64
+      - name: Name the app file
+        run: cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)" basketball-manager.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: basketball-manager-android
+          path: basketball-manager.apk
+          if-no-files-found: error
