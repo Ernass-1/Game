@@ -35,7 +35,14 @@ button.link{all:unset;cursor:pointer;text-decoration:underline;text-underline-of
 .wide{display:none}.groups{display:grid;gap:10px}.groups .card{margin:0}.groups h3{margin:0 0 8px}
 .rating{display:grid;grid-template-columns:140px 1fr 54px;gap:8px;align-items:center;padding:2px 0;font-variant-numeric:tabular-nums}.rating b{text-align:right}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar span{display:block;height:100%;background:var(--accent)}
+.monthbar{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;text-align:center}.monthbar h2{margin:8px 0}.monthbar button{margin:0}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.dow{color:var(--mute);font-size:12px;text-align:center}
+.day{min-height:58px;border:1px solid var(--line);border-radius:6px;padding:3px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;line-height:1.25;overflow:hidden;white-space:nowrap}
+.day small{align-self:flex-start}.day.game{background:var(--card);border-top:4px solid var(--accent)}.day.lt{border-top-color:#2e8b57}.day.cup{border-top-color:#8a63d2}
+.day.next{outline:2px solid var(--accent);outline-offset:-1px}.day em{display:none;font-style:normal}.won{color:#2e8b57}.lost{color:#c62828}
+.legend{font-size:12px;margin:8px 0}.legend span{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 5px 0 10px;background:var(--accent)}.legend .lt{background:#2e8b57}.legend .cup{background:#8a63d2}
 @media (min-width:900px){
+.day{min-height:84px;font-size:13px}.day em{display:inline}
 body{max-width:1320px;padding:24px}
 .wide{display:block}
 #app.shell{display:grid;grid-template-columns:190px minmax(0,1fr);gap:28px;align-items:start}

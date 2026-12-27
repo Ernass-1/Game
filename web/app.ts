@@ -2,6 +2,7 @@ import * as D from '../src/engine/deals.ts';
 import data from '../src/data/database.json';
 import { newSeason, upgradeSave, liveMatch, playRound, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
 import { inEL, inLKL, primary, ltStandings, allStats, LT_ROUNDS } from '../src/engine/domestic.ts';
+import { fixtures, gameDate, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
 import * as N from '../src/engine/names.ts';
@@ -84,7 +85,7 @@ function friendlies(s: Season) {
 
 function home(s: Season) {
   const g = myGame(s), row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1];
-  let html = `<div class="cols"><div><div class="card"><small>${stageName(s)}</small>`;
+  let html = `<div class="cols"><div><div class="card"><small>${g ? `${dayName(gameDate(s, s.slot ?? 'el', g))} · ` : ''}${stageName(s)}</small>`;
   if (s.stage === 'offseason') return summer(s);
   if (s.economy.fired) html += `<h2>The board has fired you</h2><p>Results fell too far below the goal: ${M.GOALS[s.economy.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
   else if (finished(s)) html += [[s.world.competition, s.champion], [LT_NAME, s.lt?.champion], [CUP_NAME, s.cup?.champion]].filter(([, id]) => id).map(([n, id]) => `<p>${esc(n!)}</p><h2>${tag(id!)} are champions</h2>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
@@ -158,18 +159,38 @@ function table(s: Season) {
   return `<div class="cols even"><div>${primary(s) === 'lt' ? lt : el}</div><div>${primary(s) === 'lt' ? el : lt}${cup}</div></div>`;
 }
 
+const DAY = 86_400_000;
+const dayName = (t: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
+const monthOf = (t: number) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth();
+let calMonth: number | undefined;
+
+function compName(s: Season, f: Fixture) { return f.slot === 'el' ? (s.lt ? s.world.competition : 'League') : f.slot === 'lt' ? LT_NAME : CUP_NAME; }
+
 function games(s: Season) {
-  const names = { regular: 'Round', playin: 'Play-in', playoffs: 'Playoffs', semis: 'Semifinal', final: 'Final', done: '', offseason: '' };
-  const mine = (g: Game) => g.home === s.club || g.away === s.club;
-  const list = (title: string, all: Game[], label: (g: Game) => string) => {
-    const own = all.filter(mine);
-    return own.length ? `<h2>${esc(title)}</h2>` + scroll(own.map(g => `<tr><th>${label(g)}<br>${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as} <b>${(g.home === s.club) === (g.hs > g.as!) ? 'W' : 'L'}</b>`}</td></tr>`).join('')) : '';
-  };
-  const label = (g: Game) => (g.stage === 'regular' ? `Round ${g.round}` : `${names[g.stage]} ${g.series}`);
-  const el = list(s.lt ? s.world.competition : 'Your schedule', s.games, label);
-  if (!s.lt) return el;
-  const lt = list(LT_NAME, s.lt.games, label), cup = list(CUP_NAME, s.cup!.games, g => g.series!);
-  return `<div class="cols even"><div>${primary(s) === 'lt' ? lt : el}</div><div>${cup}${primary(s) === 'lt' ? el : lt}</div></div>`;
+  const all = fixtures(s), next = all.find(f => f.game.hs === undefined);
+  const first = all.length ? monthOf(all[0].date) : s.career.year * 12 + 8, end = all.length ? monthOf(all.at(-1)!.date) : first;
+  const month = Math.max(first, Math.min(end, calMonth ?? monthOf((next ?? all.at(-1))?.date ?? 0)));
+  calMonth = month;
+  const year = Math.floor(month / 12), m = month % 12, start = Date.UTC(year, m, 1), length = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+  const blank = (new Date(start).getUTCDay() + 6) % 7; // weeks start on Monday
+  const home = (f: Fixture) => f.game.home === s.club;
+  const foe = (f: Fixture) => (home(f) ? f.game.away : f.game.home);
+  const result = (f: Fixture) => { const g = f.game; if (g.hs === undefined) return ''; const won = home(f) === (g.hs > g.as!); return `<b class="${won ? 'won' : 'lost'}">${won ? 'W' : 'L'}</b> ${home(f) ? `${g.hs}-${g.as}` : `${g.as}-${g.hs}`}`; };
+  let cells = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<span class="dow">${d}</span>`).join('') + '<span></span>'.repeat(blank);
+  for (let d = 1; d <= length; d++) {
+    const date = start + (d - 1) * DAY, f = all.find(x => x.date === date);
+    cells += f ? `<div class="day game ${f.slot}${f === next ? ' next' : ''}" title="${esc(`${compName(s, f)}: ${home(f) ? 'home to' : 'away at'} ${club(foe(f)).name}`)}"><small>${d}</small><strong>${home(f) ? 'vs' : '@'} ${esc(club(foe(f)).short)}</strong><span>${result(f).replace(/ (\d+-\d+)/, ' <em>$1</em>')}</span></div>`
+      : `<div class="day"><small>${d}</small></div>`;
+  }
+  const mine = all.filter(f => monthOf(f.date) === month);
+  const list = mine.length ? scroll(mine.map(f => `<tr class="${f === next ? 'me' : ''}"><th>${dayName(f.date)} <small>${esc(compName(s, f))}</small><br>${home(f) ? 'vs' : '@'} ${tag(foe(f))}</th><td>${result(f) || (home(f) ? 'Home' : 'Away')}</td></tr>`).join('')) : '<p>No games this month.</p>';
+  const names = { regular: '', playin: 'Play-in', playoffs: 'Playoffs', semis: 'Semifinal', final: 'Final', done: '', offseason: '' };
+  const post = s.games.filter(g => g.stage !== 'regular');
+  return `<div class="cols"><div><div class="monthbar"><button class="ghost" data-month="-1" aria-label="Previous month"${month <= first ? ' disabled' : ''}>‹</button><h2>${dayName(start, { month: 'long', year: 'numeric' })}</h2><button class="ghost" data-month="1" aria-label="Next month"${month >= end ? ' disabled' : ''}>›</button></div>
+    <div class="cal">${cells}</div>
+    <p class="legend"><span class="el"></span>${esc(s.lt ? s.world.competition : 'League')}${s.lt ? `<span class="lt"></span>${LT_NAME}<span class="cup"></span>${CUP_NAME}` : ''}</p></div>
+    <div><h2>Games this month</h2>${list}`
+    + (post.length ? `<h2>Postseason</h2>` + scroll(post.map(g => `<tr><th>${names[g.stage]} ${g.series}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join('')) : '') + `</div></div>`;
 }
 
 function leaders(s: Season) {
@@ -323,7 +344,7 @@ function render() {
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
-  const labels = { home: 'Home', team: 'Team', market: 'Market', finances: 'Club', table: 'Table', games: 'Games', leaders: 'Leaders', history: 'History' };
+  const labels = { home: 'Home', team: 'Team', market: 'Market', finances: 'Club', table: 'Table', games: 'Calendar', leaders: 'Leaders', history: 'History' };
   const p = open ? M.findPlayer(season, open) : undefined;
   app.classList.add('shell');
   app.innerHTML = `<nav>${Object.entries(labels).map(([k, v]) => `<button data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${v}</button>`).join('')}</nav><div class="page">`
@@ -334,7 +355,9 @@ function render() {
 let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  const { club: pick, tab: to, act, player: who, job, sell, keep } = b.dataset;
+  const { club: pick, tab: to, act, player: who, job, sell, keep, month } = b.dataset;
+  if (month) { calMonth = (calMonth ?? 0) + Number(month); render(); return; }
+  if (to) calMonth = undefined;
   if (season && (sell || keep)) { flash = D.answerBid(season, (sell || keep)!, !!sell).text; save(); render(); return; }
   if (job && season) { C.takeJob(season, job); flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {

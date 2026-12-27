@@ -187,6 +187,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
     let m = isHome || isAway ? coached : undefined;
     if (!m) { const match = setup(s, g); while (!match.done) match.step(); m = match.result(); }
     g.hs = m.teams[0].score; g.as = m.teams[1].score;
+    if (s.week) g.week ??= s.week;
     if (isHome || isAway) mine = m;
     for (const team of m.teams) for (const l of team.lines) {
       if (l.sec <= 0) continue;
