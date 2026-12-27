@@ -3,16 +3,19 @@ import { defaultLineup } from './match.ts';
 import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
 import { standings, ROUNDS, type Season, type Game, type Stage, type Slot } from './season.ts';
 import { inEL, inLKL, primary, ltStandings, LT_ROUNDS } from './domestic.ts';
+import { staff, staffCost, edge, type StaffRole, type StaffMember } from './staff.ts';
+import { morale, forget } from './morale.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
 
 // All money is in thousands of euros.
-export interface Contract { salary: number; years: number; bonus?: number; nba?: boolean; loan?: { from: string } }
+export interface Contract { salary: number; years: number; bonus?: number; nba?: boolean; loan?: { from: string }; role?: Role }
 export interface Entry { round: string; text: string; amount: number }
 export interface Economy {
   contracts: Record<string, Contract>; cash: number; salaryBudget: number;
   ledger: Entry[]; news: string[];
   scouting: string[]; knowledge: Record<string, number>;
   goal: number; confidence: number; fired: boolean;
+  staff?: Record<StaffRole, StaffMember>;
   bids?: Bid[]; friendlies?: Friendly[];
 }
 export type Role = 'star'|'starter'|'rotation'|'bench';
@@ -74,9 +77,10 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   if (stage === 'regular') {
     book(s, 'Sponsors and TV', size * (lt ? 0.029 : 0.025)); // the domestic season has fewer money games
     book(s, 'Salaries', -payroll(s) / (lt ? LT_ROUNDS : ROUNDS));
-    book(s, 'Staff, travel and arena', -size * 0.009);
+    book(s, 'Staff, travel and arena', -size * 0.0082);
+    book(s, 'Coaching staff', -staffCost(s) / (lt ? LT_ROUNDS : ROUNDS));
   }
-  for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25);
+  for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25 * (1 + edge(s, 'scout') * 2));
   e.scouting = e.scouting.filter(id => e.knowledge[id] < 1 && clubOf(s, id)?.id !== s.club);
 
   if (mine) {
@@ -135,6 +139,7 @@ function aiMoves(s: Season) {
 
 export function move(s: Season, id: string, to: string | undefined, contract?: Contract) {
   const p = findPlayer(s, id)!, from = clubOf(s, id);
+  if (from?.id === s.club && to !== s.club) forget(s, id);
   if (from) from.players = from.players.filter(x => x.id !== id);
   else s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== id);
   if (to) { s.world.clubs.find(c => c.id === to)!.players.push(p); s.economy.contracts[id] = contract!; }
@@ -170,7 +175,8 @@ export function asking(s: Season, p: Player, role: Role): number {
   const roleFactor = gap > 0 ? 1 + gap * (0.1 + p.hidden.ambition / 600) : 1 + gap * 0.05;
   const appeal = 1 + (73 - me.strength) * 0.012; // weaker clubs must pay more
   const stay = clubOf(s, p.id)?.id === s.club ? 1 - p.hidden.loyalty / 700 : 1;
-  return round10(value(p) * roleFactor * appeal * stay * 1.02);
+  const sulk = clubOf(s, p.id)?.id === s.club ? 1 + Math.max(0, 60 - morale(s, p.id)) * 0.005 : 1;
+  return round10(value(p) * roleFactor * appeal * stay * sulk * 1.02);
 }
 
 /** The fee that buys a player out of his contract. */
@@ -204,7 +210,7 @@ export function offer(s: Season, id: string, salary: number, years: number, role
   const worth = salary + bonus * 0.6; // a bonus is not certain money
   if (worth < want * 0.97 && wantsNba(p) && !nba && worth >= want / 1.15 * 0.97) return no(`${p.name} wants an NBA exit clause, or a lot more money.`);
   if (worth < want * 0.97) return no(worth < want * 0.75 ? `${p.name}'s agent calls the offer far too low.` : `${p.name} wants a bit more money for that role.`);
-  const contract: Contract = { salary, years, ...(bonus && { bonus }), ...(nba && { nba }) };
+  const contract: Contract = { salary, years, role, ...(bonus && { bonus }), ...(nba && { nba }) };
   if (own) { e.contracts[id] = contract; return { ok: true, text: `${p.name} signed a new contract.` }; }
   if (fee) book(s, `Buyout: ${p.name}`, -fee);
   move(s, id, s.club, contract);
@@ -223,10 +229,12 @@ export function release(s: Season, id: string): Reply {
   return { ok: true, text: `${p.name} was released.` };
 }
 
+export const maxScouted = (s: Season) => MAX_SCOUTED + Number(staff(s).scout.rating >= 75) + Number(staff(s).scout.rating >= 85);
+
 export function toggleScout(s: Season, id: string): Reply {
   const e = s.economy;
   if (e.scouting.includes(id)) { e.scouting = e.scouting.filter(x => x !== id); return { ok: true, text: 'Scout recalled.' }; }
-  if (e.scouting.length >= MAX_SCOUTED) return no(`Your scouts can watch ${MAX_SCOUTED} players at once.`);
+  if (e.scouting.length >= maxScouted(s)) return no(`Your scouts can watch ${maxScouted(s)} players at once.`);
   e.scouting.push(id);
   return { ok: true, text: 'Scout assigned. You learn more after each round.' };
 }

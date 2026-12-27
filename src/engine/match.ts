@@ -88,10 +88,11 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       // Higher need = should be on court now.
       const need = (x: P) => {
         if (fouledOut(x)) return -1e9;
-        if (closing) return overall(x.p) / 25 * 10 + x.energy + (x.target > 1200 ? 100 : 0);
+        // A player given no minutes only comes on when nobody else can.
+        if (closing) return overall(x.p) / 25 * 10 + x.energy + (x.target > 1200 ? 100 : 0) - (x.target ? 0 : 1e6);
         const behind = x.target * Math.min(1, elapsed / 2400) - x.line.sec;
         const foulTrouble = period < 4 && x.line.pf >= period + 1 ? 300 : 0;
-        return behind + (x.energy - 75) * 6 + (x.target ? 0 : -600) - foulTrouble + (x.on ? 90 : 0);
+        return behind + (x.energy - 75) * 6 + (x.target ? 0 : -1e6) - foulTrouble + (x.on ? 90 : 0);
       };
       if (s.manual) {
         // The coach picks the five; only fouled-out players are replaced for him.

@@ -55,7 +55,7 @@ test('a playoff bonus and an exit clause are part of the contract', () => {
   const pay = M.asking(s, p, 'starter') * 2;
   assert.equal(M.offer(s, p.id, pay, 2, 'starter', { bonus: pay }).ok, false);
   assert.equal(M.offer(s, p.id, pay, 2, 'starter', { bonus: 100, nba: true }).ok, true);
-  assert.deepEqual(s.economy.contracts[p.id], { salary: pay, years: 2, bonus: 100, nba: true });
+  assert.deepEqual(s.economy.contracts[p.id], { salary: pay, years: 2, role: 'starter', bonus: 100, nba: true });
   D.payBonuses(s, true);
   assert.equal(s.economy.cash, cash - 100);
 });

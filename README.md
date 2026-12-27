@@ -1,7 +1,9 @@
 # Basketball manager (working title)
 
 ## Get the Windows installer
-1. Open the **Actions** tab and pick the latest green **Windows installer** run.
+Builds run only when you ask for one.
+
+1. Open the **Actions** tab, choose **Windows installer**, press **Run workflow** and wait for it to turn green.
 2. Under **Artifacts**, download `basketball-manager-windows` and unzip it.
 3. Run the `.exe`. It is not code-signed yet, so Windows may warn you: **More info → Run anyway**.
 
@@ -13,9 +15,9 @@
 
 ## Android app
 
-Every push to `main` also builds an Android test app (64-bit ARM phones).
+The Android test app (64-bit ARM phones) is also built only on request.
 
-1. On your phone, open the repository's **Actions** tab, then the latest **Android app** run.
+1. On your phone, open the repository's **Actions** tab, choose **Android app**, press **Run workflow** and open the run when it turns green.
 2. Download **basketball-manager-android** under Artifacts and unzip it.
 3. Open `basketball-manager.apk` and allow installing from this source when asked.
 

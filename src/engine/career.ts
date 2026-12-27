@@ -5,6 +5,8 @@ import { defaultLineup, type Lineup } from './match.ts';
 import { makeSchedule, standings, finished, type Season, type Stage, type Slot } from './season.ts';
 import { inEL, primary, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
+import { edge, staff } from './staff.ts';
+import { morale, moraleBoost, summerMorale, type Promise_ } from './morale.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player, type Position } from './types.ts';
 
 export type Focus = 'balanced'|'shooting'|'playmaking'|'defense'|'rebounding'|'physical';
@@ -20,6 +22,8 @@ export interface Career {
   hall: { name: string; games: number; pts: number }[];
   best?: { name: string; pts: number; year: number };
   reputation: number; baseline: Record<string, number>;
+  /** Dressing room. All missing in careers started before morale was added. */
+  morale?: Record<string, number>; recent?: Record<string, number>; promises?: Record<string, Promise_>; talked?: Record<string, number>;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
 }
 
@@ -39,12 +43,19 @@ export function matchSquad(s: Season, club: Club): { club: Club; lineup?: Lineup
   players = players.map(p => (inj[p.id] ? { ...p, ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(p.ratings[a] - 7)])) as Player['ratings'] } : p));
   const view = { ...club, players };
   if (club.id !== s.club) return { club: view };
+  players = players.map(p => {
+    const boost = moraleBoost(morale(s, p.id));
+    return boost ? { ...p, ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(p.ratings[a] + boost)])) as Player['ratings'] } : p;
+  });
+  view.players = players;
   const ids = new Set(players.map(p => p.id));
   const starters = s.lineup.starters.filter(id => ids.has(id));
   const minutes: Record<string, number> = {};
   let missing = 0;
   for (const [id, m] of Object.entries(s.lineup.minutes)) if (ids.has(id)) minutes[id] = m; else missing += m;
-  const bench = [...players].sort((a, b) => M.overall(b) - M.overall(a));
+  // Cover comes from the rotation first; anyone you gave no minutes is the last resort.
+  const used = (p: Player) => Number((s.lineup.minutes[p.id] ?? 0) > 0);
+  const bench = [...players].sort((a, b) => used(b) - used(a) || M.overall(b) - M.overall(a));
   for (const p of bench) if (starters.length < 5 && !starters.includes(p.id)) starters.push(p.id);
   for (const p of bench) {
     if (missing <= 0) break;
@@ -68,10 +79,12 @@ export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
   for (const { id, minutes } of played) {
     const p = M.findPlayer(s, id);
     if (!p || (inj[id] && !hurtBefore.has(id))) continue;
-    const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / 22) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1);
+    const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / 22) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1)
+      * (M.clubOf(s, id)?.id === s.club ? 1 - edge(s, 'physio') : 1);
     if (rng.chance(risk)) {
       const [, lo, hi, name] = rng.weighted(INJURIES, x => (hurtBefore.has(id) && x[0] === 45 ? 0 : x[0]));
-      inj[id] = { rounds: rng.int(lo, hi), name, knock: name === 'Knock' };
+      const faster = M.clubOf(s, id)?.id === s.club && staff(s).physio.rating >= 75 && lo >= 2 ? 1 : 0;
+      inj[id] = { rounds: rng.int(lo, hi) - faster, name, knock: name === 'Knock' };
       if (M.clubOf(s, id)?.id === s.club) s.economy.news.unshift(`${p.name} is injured: ${name.toLowerCase()}, ${inj[id].rounds} round(s)`);
     } else if (hurtBefore.has(id) && inj[id].rounds <= 0) delete inj[id];
   }
@@ -94,7 +107,8 @@ export function develop(s: Season, share: number, rng: Rng) {
     const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
     const room = p.hidden.potential - before;
     const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
-    const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) : 0;
+    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) : 1;
+    const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching : 0;
     const decline = p.age >= 31 ? (p.age - 30) * 0.8 : 0;
     for (const a of ATTRIBUTES) {
       const weight = focus.length === 0 ? 1 : focus.includes(a) ? 2 : 0.75;
@@ -193,11 +207,12 @@ export function startOffseason(s: Season) {
     const con = e.contracts[p.id];
     if (--con.years > 0) continue;
     if (c.id === s.club) {
-      if (p.hidden.loyalty + rng.int(0, 60) < p.hidden.ambition) k.refused.push(p.id);
+      if (p.hidden.loyalty + rng.int(0, 60) < p.hidden.ambition || morale(s, p.id) < 30) k.refused.push(p.id);
     } else if (rng.chance(0.72) && p.age < 35) { con.salary = M.value(p); con.years = rng.int(1, 3); }
     else M.move(s, p.id, undefined);
   }
 
+  summerMorale(s);
   const level = lt ? place * 2 : place; // a ten-team table, on the same scale as twenty
   const factor = level <= 4 ? 1.08 : level <= 10 ? 1.03 : level <= 16 ? 0.98 : 0.93;
   const market = M.roster(s).reduce((t, p) => t + M.value(p), 0);
@@ -223,7 +238,8 @@ export function takeJob(s: Season, clubId: string) {
   s.club = clubId;
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
-  Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false });
+  Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
+  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {} });
   s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 

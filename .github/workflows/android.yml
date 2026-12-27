@@ -1,7 +1,6 @@
 name: Android app
+# Built only on request: Actions tab > this workflow > Run workflow.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
