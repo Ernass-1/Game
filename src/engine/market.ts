@@ -72,7 +72,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   if (mine && won) book(s, 'Prize money', size * (stage === 'regular' ? 0.004 : 0.012));
   if ((lt ? s.lt!.champion : s.champion) === s.club) book(s, 'Champions bonus', size * 0.15);
   if (stage === 'regular') {
-    book(s, 'Sponsors and TV', size * 0.025);
+    book(s, 'Sponsors and TV', size * (lt ? 0.029 : 0.025)); // the domestic season has fewer money games
     book(s, 'Salaries', -payroll(s) / (lt ? LT_ROUNDS : ROUNDS));
     book(s, 'Staff, travel and arena', -size * 0.009);
   }
@@ -82,7 +82,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   if (mine) {
     const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;
     const foe = mine.home === s.club ? mine.away : mine.home;
-    const expected = 1 / (1 + Math.exp(-(me.strength - strength(foe) + (mine.home === s.club ? 2 : -2)) / 4));
+    const expected = 1 / (1 + Math.exp(-(me.strength - strength(foe) + (mine.home === s.club ? 1.6 : -1.6)) / 5)); // matches how often the engine lets the stronger side win
     e.confidence += (Number(won) - expected) * 7 - (e.cash < 0 ? 1.5 : 0);
     e.confidence = Math.max(0, Math.min(100, e.confidence));
   }
@@ -111,7 +111,7 @@ export function afterSecondary(s: Season, slot: Slot, played: Game[]) {
   if (comp?.champion === s.club) book(s, `${name} champions bonus`, size * (slot === 'cup' ? 0.03 : 0.06));
   const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;
   const foe = mine.home === s.club ? mine.away : mine.home;
-  const expected = 1 / (1 + Math.exp(-(strength(s.club) - strength(foe) + (mine.home === s.club ? 2 : -2)) / 4));
+  const expected = 1 / (1 + Math.exp(-(strength(s.club) - strength(foe) + (mine.home === s.club ? 1.6 : -1.6)) / 5)); // matches how often the engine lets the stronger side win
   e.confidence = Math.max(0, Math.min(100, e.confidence + (Number(won) - expected) * 3));
 }
 
