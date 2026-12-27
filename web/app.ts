@@ -1,0 +1,376 @@
+import data from '../src/data/database.json';
+import { newSeason, upgradeSave, liveMatch, playRound, pending, standings, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
+import * as M from '../src/engine/market.ts';
+import * as C from '../src/engine/career.ts';
+import * as N from '../src/engine/names.ts';
+import type { Command, Talk, LiveView } from '../src/engine/match.ts';
+import { ROLES, roleFit, type Role } from '../src/engine/roles.ts';
+import { ATTRIBUTES, type Database, type MatchResult, type Player, type TeamResult, type Tactics } from '../src/engine/types.ts';
+
+const base = data as Database, KEY = 'bm-save-1', NAMES = 'bm-names-1';
+let pack: N.NamePack | undefined, db = base, naming = false, nameNote: string[] = [];
+try { const raw = localStorage.getItem(NAMES); if (raw) { pack = JSON.parse(raw); db = N.namedDatabase(base, pack); } } catch { /* use the default names */ }
+function setNames(next?: N.NamePack) {
+  pack = next; db = N.namedDatabase(base, pack);
+  if (season) { N.renameSeason(season, base, pack, last); save(); }
+  try { pack ? localStorage.setItem(NAMES, JSON.stringify(pack)) : localStorage.removeItem(NAMES); return true; } catch { return false; }
+}
+function importText(text: string) {
+  const r = N.parseNames(text, base);
+  if (!r.pack) nameNote = r.errors.slice(0, 5);
+  else nameNote = [`Imported ${Object.keys(r.pack.clubs).length} club name(s) and ${Object.keys(r.pack.players).length} player name(s).` + (setNames(r.pack) ? '' : ' It could not be saved on this device.')];
+  render();
+}
+const app = document.getElementById('app')!;
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]!));
+const club = (id: string) => (season?.world ?? db).clubs.find(c => c.id === id)!;
+const tag = (id: string) => `<i style="background:${club(id).color}"></i>${esc(club(id).name)}`;
+const overall = (p: Player) => Math.round(M.overall(p));
+const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
+const words = (a: string) => a.replace(/([A-Z])/g, ' $1').toLowerCase();
+const pname = (p: Player) => `<button class="link" data-player="${p.id}">${esc(p.name)}</button> <small>${p.pos}</small>${hurt(p)}`;
+const hurt = (p: Player) => { const i = season?.career.injuries[p.id]; return i ? ` <small class="warn">${i.name.toLowerCase()}, ${i.rounds} rd${i.playHurt ? ', playing' : ''}</small>` : ''; };
+const focusSelect = (id: string, value: string, first?: string) => `<select id="${id}">${first ? `<option value="">${first}</option>` : ''}${Object.keys(C.FOCUS).map(f => `<option value="${f}"${f === value ? ' selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}</select>`;
+let open: string | undefined, from = 'free', flash = '', offerRole: M.Role = 'rotation';
+
+let season: Season | undefined, last: MatchResult | undefined, tab = 'home', note = '';
+try { const raw = localStorage.getItem(KEY); if (raw) { const v = JSON.parse(raw); if (v.season) { season = upgradeSave(db, v.season); last = v.last; } } } catch { /* start fresh */ }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ season, last })); note = ''; }
+  catch { note = 'Progress could not be saved on this device.'; }
+}
+
+const stageName = (s: Season) => ({ regular: `Round ${s.round} of ${ROUNDS}`, playin: 'Play-in', playoffs: `Playoffs, game ${s.round}`, semis: 'Final Four semifinals', final: 'Final', done: 'Season over', offseason: 'Offseason' })[s.stage];
+const scroll = (inner: string) => `<div class="scroll"><table>${inner}</table></div>`;
+const select = (key: keyof Tactics, label: string, opts: [string, string][]) =>
+  `<label>${label}<select data-tactic="${key}">${opts.map(([v, t]) => `<option value="${v}"${season!.tactics[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const myGame = (s: Season) => pending(s).find(g => g.home === s.club || g.away === s.club);
+/** True while the user's club can still play again. */
+function alive(s: Season) {
+  if (s.stage === 'regular') return true;
+  if (myGame(s)) return true;
+  if (s.stage === 'playin') return s.games.some(g => g.series === '7v8' && (g.home === s.club || g.away === s.club));
+  if (s.stage === 'playoffs') {
+    const mine = s.games.filter(g => g.stage === 'playoffs' && (g.home === s.club || g.away === s.club));
+    return mine.filter(g => (g.hs! > g.as! ? g.home : g.away) === s.club).length === 3;
+  }
+  return false;
+}
+
+function box(t: TeamResult) {
+  const rows = t.lines.filter(l => l.sec > 0).sort((a, b) => b.sec - a.sec).map(l =>
+    `<tr><th>${esc(l.name)}</th><td>${Math.round(l.sec / 60)}</td><td><b>${l.pts}</b></td><td>${l.oreb + l.dreb}</td><td>${l.ast}</td><td>${l.m2}/${l.a2}</td><td>${l.m3}/${l.a3}</td><td>${l.ftm}/${l.fta}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.tov}</td><td>${l.pf}</td></tr>`).join('');
+  return `<h3>${tag(t.clubId)}</h3>` + scroll(`<tr><th>Player</th><td>MIN</td><td>PTS</td><td>REB</td><td>AST</td><td>2P</td><td>3P</td><td>FT</td><td>STL</td><td>BLK</td><td>TO</td><td>PF</td></tr>${rows}`);
+}
+
+function home(s: Season) {
+  const g = myGame(s), row = standings(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1];
+  let html = `<div class="card"><small>${stageName(s)}</small>`;
+  if (s.stage === 'offseason') return summer(s);
+  if (s.economy.fired) html += `<h2>The board has fired you</h2><p>Results fell too far below the goal: ${M.GOALS[s.economy.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
+  else if (s.stage === 'done') html += `<h2>${tag(s.champion!)} are champions</h2><button data-act="offseason">Go to the offseason</button>`;
+  else {
+    html += g ? `<h2>${tag(g.home)}<br>vs ${tag(g.away)}</h2><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Play instantly</button>` : `<h2>No game for you this round</h2><button data-act="play">Continue</button>`;
+    if (s.stage === 'regular') html += `<button class="ghost" data-act="sim5">Simulate 5 rounds</button>`;
+    else if (!alive(s)) html += `<button class="ghost" data-act="finish">Simulate to the end</button>`;
+  }
+  html += `</div><p>${tag(s.club)}: record ${me.w}-${me.l}, place ${pos}</p>`;
+  if (s.economy.news.length) html += `<p><small>Latest: ${esc(s.economy.news[0])}</small></p>`;
+  if (last) {
+    const [h, a] = last.teams;
+    const q = (t: TeamResult) => `<tr><th>${esc(club(t.clubId).short)}</th>${t.quarters.map(x => `<td>${x}</td>`).join('')}<td class="final">${t.score}</td></tr>`;
+    html += `<h2>Your last game</h2>` + scroll(q(h) + q(a)) + box(h) + box(a) + `<details><summary>Play-by-play</summary><ul>${last.events.map(e =>
+      `<li><span>${e.period <= 4 ? 'Q' + e.period : 'OT' + (e.period - 4)} ${Math.floor(e.clock / 60)}:${String(e.clock % 60).padStart(2, '0')}</span><span>${esc(e.text)}</span><b>${e.score[0]}-${e.score[1]}</b></li>`).join('')}</ul></details>`;
+  }
+  return html;
+}
+
+function summer(s: Season) {
+  const k = s.career, h = k.history[0], fired = s.economy.fired;
+  const expiring = M.roster(s).filter(p => s.economy.contracts[p.id].years <= 0);
+  const staying = M.roster(s).length - expiring.length;
+  let html = `<div class="card"><small>Offseason ${k.year}</small>` + (flash ? `<p role="status">${esc(flash)}</p>` : '') + k.report.map(r => `<p>${esc(r)}</p>`).join('') + `</div>`
+    + `<h2>Awards</h2>` + scroll([['Champion', h.champion ? club(h.champion).name : '—'], ['MVP', h.mvp], ['Top scorer', h.scorer], ['Best young player', h.young]].map(([t, v]) => `<tr><th>${t}</th><td>${esc(v)}</td></tr>`).join(''));
+  if (k.offers.length) html += `<h2>Job offers</h2>` + k.offers.map(id => `<button class="ghost" data-job="${id}">Take the job: ${tag(id)}</button>`).join('');
+  if (fired) return html + (k.offers.length ? '' : `<button data-act="restart">Start a new career</button>`);
+  html += `<h2>Expiring contracts</h2><p>Tap a name to offer a new deal. Anyone unsigned leaves when the season starts.</p>`
+    + (expiring.length ? scroll(expiring.map(p => `<tr><th>${pname(p)}</th><td>${p.age} y</td><td>OVR ${overall(p)}</td><td>${k.refused.includes(p.id) ? 'Leaving' : 'Unsigned'}</td></tr>`).join('')) : '<p>Nobody is waiting for a contract.</p>');
+  return html + `<p>${staying} players under contract. You need at least ${M.MIN_ROSTER}; 12 is safer. Open places up to 12 are filled with the best players your budget allows.</p><button data-act="next">Start the ${k.year + 1} season</button>`;
+}
+
+function history(s: Season) {
+  const k = s.career;
+  return `<h2>Coach</h2><div class="card">Reputation: <b>${k.reputation}</b> of 99` + (k.best ? `<br>Club record: <b>${k.best.pts} points</b> by ${esc(k.best.name)} (${k.best.year})` : '') + `</div>`
+    + `<h2>Seasons</h2>` + (k.history.length ? scroll(`<tr><th>Season</th><td>Record</td><td>Place</td><td>Champion</td></tr>` + k.history.map(h => `<tr><th>${h.year} · ${esc(club(h.club).short)}</th><td>${h.wins}-${h.losses}</td><td>${h.place}</td><td>${h.champion ? esc(club(h.champion).short) : '—'}</td></tr>`).join('')) : '<p>Finish a season to build a history.</p>')
+    + `<h2>Club legends</h2>` + (Object.keys(k.totals).length ? scroll(`<tr><th>Player</th><td>Games</td><td>Points</td></tr>` + Object.values(k.totals).sort((a, b) => b.pts - a.pts).slice(0, 10).map(t => `<tr><th>${esc(t.name)}</th><td>${t.games}</td><td>${t.pts}</td></tr>`).join('')) : '<p>No completed seasons yet.</p>')
+    + `<h2>Hall of fame</h2>` + (k.hall.length ? scroll(k.hall.map(t => `<tr><th>${esc(t.name)}</th><td>${t.games} games</td><td>${t.pts} pts</td></tr>`).join('')) : '<p>Retired greats of your clubs appear here.</p>');
+}
+
+function team(s: Season) {
+  const c = s.world.clubs.find(x => x.id === s.club)!, total = Object.values(s.lineup.minutes).reduce((a, b) => a + b, 0);
+  const players = [...c.players].sort((a, b) => Number(s.lineup.starters.includes(b.id)) - Number(s.lineup.starters.includes(a.id)) || overall(b) - overall(a));
+  return `<h2>Tactics</h2><div class="grid">`
+    + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
+    + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
+    + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
+    + `</div><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label><h2>Lineup</h2><p>Tap a name for contract options. Tick five starters (${s.lineup.starters.length} of 5). Target minutes: <b class="${total === 200 ? '' : 'warn'}">${total}</b> of 200.</p>`
+    + scroll(`<tr><th>Player</th><td>Start</td><td>Min</td><td>OVR</td><td>Age</td><td>Salary</td><td>Years</td></tr>` + players.map(p =>
+      `<tr><th>${pname(p)}</th><td><input type="checkbox" aria-label="Start ${esc(p.name)}" data-start="${p.id}"${s.lineup.starters.includes(p.id) ? ' checked' : ''}></td><td><input type="number" inputmode="numeric" min="0" max="40" aria-label="Minutes ${esc(p.name)}" data-min="${p.id}" value="${s.lineup.minutes[p.id] ?? 0}"></td><td>${overall(p)}</td><td>${p.age}</td><td>${M.money(s.economy.contracts[p.id].salary)}</td><td>${s.economy.contracts[p.id].years}</td></tr>`).join(''))
+    + `<button class="ghost" data-act="auto">Reset to coach's pick</button><details data-panel="roles"${openPanels.has('roles') ? ' open' : ''}><summary>Player roles</summary>
+      <p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p>`
+    + players.map(p => `<label>${esc(p.name)} <small>${p.pos}</small><select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
+      `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</details><details><summary>All ratings</summary>`
+    + scroll(`<tr><th>Player</th>${ATTRIBUTES.map(a => `<td>${a.replace(/([A-Z])/g, ' $1').toLowerCase()}</td>`).join('')}</tr>` + players.map(p => `<tr><th>${esc(p.name)}</th>${ATTRIBUTES.map(a => `<td>${p.ratings[a]}</td>`).join('')}</tr>`).join(''))
+    + `</details>`;
+}
+
+function table(s: Season) {
+  const zone = (i: number) => (i < 6 ? 'po' : i < 10 ? 'pi' : '');
+  return `<h2>Standings</h2><p>Places 1–6 go to the playoffs, 7–10 to the play-in.</p>` + scroll(`<tr><th>Club</th><td>W</td><td>L</td><td>+/-</td></tr>` + standings(s).map((r, i) =>
+    `<tr class="${zone(i)}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
+}
+
+function games(s: Season) {
+  const names = { regular: 'Round', playin: 'Play-in', playoffs: 'Playoffs', semis: 'Semifinal', final: 'Final', done: '', offseason: '' };
+  const row = (g: Game) => `<tr><th>${names[g.stage]} ${g.stage === 'regular' || g.stage === 'playoffs' ? g.round : ''}<br>${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as} <b>${(g.home === s.club) === (g.hs > g.as!) ? 'W' : 'L'}</b>`}</td></tr>`;
+  const post = s.games.filter(g => g.stage !== 'regular');
+  const postRow = (g: Game) => `<tr><th>${names[g.stage]} ${g.series}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`;
+  return (post.length ? `<h2>Postseason</h2>` + scroll(post.map(postRow).join('')) : '')
+    + `<h2>Your schedule</h2>` + scroll(s.games.filter(g => g.stage === 'regular' && (g.home === s.club || g.away === s.club)).map(row).join(''));
+}
+
+function leaders(s: Season) {
+  const info = new Map([...s.world.clubs.flatMap(c => c.players.map(p => [p.id, { p, short: c.short, mine: c.id === s.club }] as const)), ...s.world.freeAgents.map(p => [p.id, { p, short: 'FA', mine: false }] as const)]);
+  const minGames = Math.max(1, Math.floor(Math.max(0, ...Object.values(s.stats).map(t => t.g)) / 2));
+  const list = (title: string, f: 'pts'|'reb'|'ast'|'stl'|'blk') => `<h2>${title}</h2>` + scroll(Object.entries(s.stats).filter(([id, t]) => t.g >= minGames && info.has(id))
+    .sort((a, b) => b[1][f] / b[1].g - a[1][f] / a[1].g).slice(0, 10)
+    .map(([id, t], i) => `<tr class="${info.get(id)!.mine ? 'me' : ''}"><th>${i + 1}. ${esc(info.get(id)!.p.name)} <small>${esc(info.get(id)!.short)}</small></th><td>${(t[f] / t.g).toFixed(1)}</td></tr>`).join(''));
+  if (!Object.keys(s.stats).length) return `<p>Play a game to see leaders.</p>`;
+  return list('Points', 'pts') + list('Rebounds', 'reb') + list('Assists', 'ast') + list('Steals', 'stl') + list('Blocks', 'blk');
+}
+
+function market(s: Season) {
+  const list = from === 'free' ? s.world.freeAgents : s.world.clubs.find(c => c.id === from)!.players;
+  const sorted = [...list].sort((a, b) => M.known(s, b, 'overall')[1] + M.known(s, b, 'overall')[0] - M.known(s, a, 'overall')[1] - M.known(s, a, 'overall')[0]);
+  const options = [['free', 'Free agents'], ...s.world.clubs.filter(c => c.id !== s.club).map(c => [c.id, c.name])];
+  return `<h2>Transfer market</h2><p>${M.windowOpen(s) ? s.stage === 'offseason' ? 'Summer window: open.' : `Window open until round ${M.DEADLINE}.` : 'The transfer window is closed.'} Scouts watching: ${s.economy.scouting.length} of ${M.MAX_SCOUTED}.</p>
+    <select id="from" aria-label="Show players from">${options.map(([v, t]) => `<option value="${v}"${v === from ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+    + scroll(`<tr><th>Player</th><td>OVR</td><td>Age</td><td>${from === 'free' ? 'Value' : 'Buyout'}</td></tr>` + sorted.map(p =>
+      `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}</th><td>${range(M.known(s, p, 'overall'))}</td><td>${p.age}</td><td>${M.money(from === 'free' ? M.value(p) : M.buyout(s, p.id))}</td></tr>`).join(''));
+}
+
+function player(s: Season, p: Player) {
+  const owner = M.clubOf(s, p.id), own = owner?.id === s.club, c = s.economy.contracts[p.id];
+  const ask = M.asking(s, p, offerRole);
+  let html = `<button class="ghost" data-act="back">← Back</button><h2>${esc(p.name)}</h2><p>${p.pos}, age ${p.age}, ${p.height} cm · ${owner ? tag(owner.id) : 'Free agent'}<br>Overall ${range(M.known(s, p, 'overall'))}`
+    + (c ? ` · ${M.money(c.salary)} a season, ${c.years > 0 ? `${c.years} year${c.years > 1 ? 's' : ''} left` : 'contract expired'}` : '') + `</p>`;
+  const inj = s.career.injuries[p.id];
+  if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${inj.rounds} round(s).`
+    + (own && inj.knock ? `<button class="ghost" data-act="hurt">${inj.playHurt ? 'Rest him' : 'Play him hurt'}</button><small>He plays below his level and risks a worse injury.</small>` : '') + `</div>`;
+  if (own) html += `<label>Individual training${focusSelect('plan', s.career.plans[p.id] ?? '', 'Follow team focus')}</label>`;
+  if (flash) html += `<p class="card" role="status">${esc(flash)}</p>`;
+  html += `<div class="card"><h3>${own ? 'New contract' : 'Make an offer'}</h3><div class="grid">
+    <label>Promised role<select id="role">${(['star','starter','rotation','bench'] as const).map(r => `<option${r === offerRole ? ' selected' : ''}>${r}</option>`).join('')}</select></label>
+    <label>Salary per season (€ thousands)<input type="number" id="salary" inputmode="numeric" min="50" step="10" value="${ask}"></label>
+    <label>Years<select id="years"><option>1</option><option selected>2</option><option>3</option></select></label></div>
+    <p><small>His agent suggests about ${M.money(ask)}.${owner && !own ? ` Buyout fee: ${M.money(M.buyout(s, p.id))}.` : ''} Salary room: ${M.money(s.economy.salaryBudget - M.payroll(s) + (own ? c.salary : 0))}. Cash: ${M.money(s.economy.cash)}.</small></p>
+    <button data-act="offer">${own ? 'Offer new contract' : 'Send offer'}</button>`;
+  if (own) html += `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>`;
+  else html += `<button class="ghost" data-act="scout">${s.economy.scouting.includes(p.id) ? 'Recall scout' : 'Scout this player'}</button>`;
+  return html + `</div><h3>Ratings</h3>` + scroll(ATTRIBUTES.map(a => `<tr><th>${words(a)}</th><td>${range(M.known(s, p, a))}</td></tr>`).join(''));
+}
+
+function finances(s: Season) {
+  const e = s.economy, mood = e.confidence >= 70 ? 'Very happy' : e.confidence >= 45 ? 'Satisfied' : e.confidence >= 25 ? 'Concerned' : 'Your job is at risk';
+  return `<h2>Board</h2><div class="card">Goal: <b>${M.GOALS[e.goal]}</b><br>Confidence: <b>${Math.round(e.confidence)}%</b> (${mood})</div>
+    <h2>Money</h2><div class="card">Cash: <b class="${e.cash < 0 ? 'warn' : ''}">${M.money(e.cash)}</b><br>Salaries: <b>${M.money(M.payroll(s))}</b> of ${M.money(e.salaryBudget)} budget</div>`
+    + (e.ledger.length ? scroll(e.ledger.map(x => `<tr><th>${x.round} · ${esc(x.text)}</th><td>${x.amount > 0 ? '+' : '−'}${M.money(Math.abs(x.amount))}</td></tr>`).join('')) : '<p>No payments yet.</p>')
+    + `<h2>League news</h2>` + (e.news.length ? scroll(e.news.map(n => `<tr><th>${esc(n)}</th></tr>`).join('')) : '<p>Nothing yet.</p>');
+}
+
+function names() {
+  return `<button class="ghost" data-act="closeNames">← Back</button><h2>Custom names</h2>
+    <p>Rename the league, clubs and players. Copy the template into a spreadsheet, change the names, keep the ids, and import it. Lines you delete keep their default names.</p>`
+    + (nameNote.length ? `<div class="card" role="status">${nameNote.map(esc).join('<br>')}</div>` : '')
+    + `<button class="ghost" data-act="copy">Copy template</button>
+    <label>Import a CSV file<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain"></label>
+    <label>Or paste it here<textarea id="paste" rows="8" spellcheck="false" placeholder="type,id,name,short,color"></textarea></label>
+    <button data-act="import">Import pasted names</button>`
+    + (pack ? `<button class="ghost" data-act="defaults">Restore default names</button>` : '');
+}
+
+let coach: ReturnType<typeof liveMatch>, draft: Set<string> | undefined, liveNote = '';
+const openPanels = new Set<string>();
+const when = (p: number, c: number) => `${p <= 4 ? 'Q' + p : 'OT' + (p - 4)} ${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`;
+const panel = (id: string, title: string, body: string) => `<details data-panel="${id}"${openPanels.has(id) ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+
+function liveScreen(s: Season, v: LiveView, side: 0|1) {
+  const me = v.sides[side], opp = v.sides[1 - side as 0|1];
+  const onCourt = new Set(me.players.filter(p => p.on).map(p => p.id)), chosen = draft ?? onCourt;
+  const option = (id: string, label: string, sel: string) => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(label)}</option>`;
+  const team = (i: 0|1) => `<div class="row"><span>${tag(v.sides[i].clubId)}<br><small>Team fouls ${v.sides[i].fouls} · Timeouts ${v.sides[i].timeouts}</small></span><b class="final">${v.score[i]}</b></div>`;
+  let html = `<div class="card board"><small>${v.done ? 'Final' : when(v.period, v.clock)}</small>${team(0)}${team(1)}</div>`;
+  html += v.done ? `<button data-act="confirm">Continue</button>`
+    : `<div class="controls"><button data-go="play">Next play</button><button data-go="two">2 minutes</button><button data-go="quarter">End of quarter</button><button class="ghost" data-go="end">Assistant finishes</button></div>`;
+  if (liveNote) html += `<p class="warn" role="status">${esc(liveNote)}</p>`;
+  html += `<ul>${coach!.match.events.slice(-6).reverse().map(e => `<li><span>${when(e.period, e.clock)}</span><span>${esc(e.text)}</span><b>${e.score[0]}-${e.score[1]}</b></li>`).join('')}</ul>`;
+  const players = [...me.players].sort((a, b) => Number(b.on) - Number(a.on) || b.sec - a.sec);
+  const subs = scroll(`<tr><th>Player</th><td>On</td><td>Energy</td><td>Fouls</td><td>PTS</td><td>MIN</td></tr>` + players.map(p =>
+    `<tr class="${p.pf >= 5 ? 'out' : ''}"><th>${esc(p.name)} <small>${p.pos}</small></th><td><input type="checkbox" data-five="${p.id}" aria-label="On court ${esc(p.name)}"${chosen.has(p.id) && p.pf < 5 ? ' checked' : ''}${p.pf >= 5 || v.done ? ' disabled' : ''}></td><td class="${p.energy < 60 ? 'warn' : ''}">${p.energy}</td><td>${p.pf}</td><td>${p.pts}</td><td>${Math.round(p.sec / 60)}</td></tr>`).join(''))
+    + `<button data-act="sub"${v.done ? ' disabled' : ''}>Make substitution (${chosen.size}/5)</button>`
+    + (me.manual ? `<button class="ghost" data-act="assist">Let the assistant substitute</button>` : `<p><small>The assistant is handling substitutions.</small></p>`);
+  if (v.done) return html + panel('subs', 'Your players', subs);
+  const t = me.tactics;
+  const pick = (key: keyof Tactics, label: string, opts: string[]) => `<label>${label}<select data-live="${key}">${opts.map(o => option(o, o[0].toUpperCase() + o.slice(1), t[key])).join('')}</select></label>`;
+  html += panel('subs', 'Substitutions', subs);
+  html += panel('timeout', `Timeout (${me.timeouts} left)`, `<p>Rests your five and breaks their momentum. Choose what to say.</p>`
+    + ([['encourage', 'Encourage: safe, small lift'], ['demand', 'Demand more: for when you trail'], ['calm', 'Stay calm: for a close game']] as const).map(([k, l]) => `<button class="ghost" data-talk="${k}">${l}</button>`).join(''));
+  html += panel('tactics', 'Tactics', pick('pace', 'Pace', ['slow','normal','fast']) + pick('focus', 'Offense', ['inside','balanced','outside']) + pick('defense', 'Defense', ['man','zone','switch'])
+    + `<label>Go-to player in a close finish<select data-live="goto">${option('', 'Nobody in particular', me.goTo)}${me.players.map(p => option(p.id, p.name, me.goTo)).join('')}</select></label>
+      <label class="check"><input type="checkbox" data-live="fouling"${me.fouling ? ' checked' : ''}> Foul late when trailing</label>`);
+  const theirs = opp.players.filter(p => p.on || me.matchups[p.id] || me.double === p.id);
+  html += panel('match', 'Matchups', theirs.map(o => `<label>${esc(o.name)} <small>${o.pos}, ${o.pts} pts</small><select data-guard="${o.id}">${option('', 'Default defender', me.matchups[o.id] ?? '')}${me.players.filter(p => p.on || me.matchups[o.id] === p.id).map(p => option(p.id, p.name, me.matchups[o.id] ?? '')).join('')}</select></label>`).join('')
+    + `<label>Double team<select data-live="double">${option('', 'Nobody', me.double)}${opp.players.map(p => option(p.id, `${p.name} (${p.pts} pts)`, me.double)).join('')}</select></label>`);
+  return html;
+}
+
+/** Sends a coaching command and remembers it, so the game can be restored later. */
+function command(cmd: Command, fail: string) {
+  if (!season?.live || !coach) return;
+  liveNote = coach.match.apply(coach.side, cmd) ? '' : fail;
+  if (!liveNote) season.live.actions.push({ at: coach.match.steps, cmd });
+}
+function advance(to: string) {
+  if (!season?.live || !coach) return;
+  const m = coach.match, start = m.view(), events = m.events.length;
+  liveNote = '';
+  while (!m.done) {
+    m.step();
+    const v = m.view();
+    if (to === 'play' && m.events.length > events) break;
+    if (to !== 'end' && v.period !== start.period) break;
+    if (to === 'two' && start.clock - v.clock >= 120) break;
+  }
+  season.live.at = m.steps;
+  draft = undefined;
+}
+if (season?.live) { coach = liveMatch(season); if (!coach) delete season.live; }
+
+function render() {
+  // Keep the panels the coach has open when the screen is redrawn.
+  app.querySelectorAll<HTMLDetailsElement>('details[data-panel]').forEach(d => d.open ? openPanels.add(d.dataset.panel!) : openPanels.delete(d.dataset.panel!));
+  if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
+  if (naming) { app.innerHTML = names(); return; }
+  if (!season) {
+    app.innerHTML = `<h1>Choose your club</h1><p>${esc(db.competition)}. Fictional clubs and placeholder players. Your progress is saved on this device.</p><div class="clubs">${db.clubs.map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div><p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
+    return;
+  }
+  const views = { home, team, market, finances, table, games, leaders, history };
+  const labels = { home: 'Home', team: 'Team', market: 'Market', finances: 'Club', table: 'Table', games: 'Games', leaders: 'Leaders', history: 'History' };
+  const p = open ? M.findPlayer(season, open) : undefined;
+  app.innerHTML = `<nav>${Object.entries(labels).map(([k, v]) => `<button data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${v}</button>`).join('')}</nav>`
+    + (note ? `<p class="warn">${note}</p>` : '') + (p ? player(season, p) : views[tab as keyof typeof views](season))
+    + (tab === 'home' && !p ? `<p class="quit"><small>${esc(season.world.competition)}</small><button class="ghost" data-act="names">Custom names</button><button class="ghost" data-act="restart">Quit and start over</button></p>` : '');
+}
+
+let confirmQuit = false;
+app.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+  const { club: pick, tab: to, act, player: who, job } = b.dataset;
+  if (job && season) { C.takeJob(season, job); flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
+  if (season && act === 'coach') {
+    if (season.lineup.starters.length !== 5) tab = 'team';
+    else { season.live = { v: 2, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; openPanels.clear(); app.innerHTML = ''; if (!coach) delete season.live; }
+    save(); render(); scrollTo(0, 0); return;
+  }
+  if (season?.live && coach) {
+    const { go, talk } = b.dataset;
+    if (go) advance(go);
+    else if (talk) command({ t: 'timeout', talk: talk as Talk }, 'No timeout available now.');
+    else if (act === 'sub') { if (draft) command({ t: 'five', ids: [...draft] }, 'Pick exactly five players.'); if (!liveNote) draft = undefined; }
+    else if (act === 'assist') { command({ t: 'auto' }, ''); draft = undefined; }
+    else if (act === 'confirm') { last = playRound(season, coach.match.result()) ?? last; coach = undefined; tab = 'home'; scrollTo(0, 0); }
+    save(); render(); return;
+  }
+  if (act === 'names' || act === 'closeNames') { naming = act === 'names'; nameNote = []; render(); scrollTo(0, 0); return; }
+  if (act === 'import') { importText((document.getElementById('paste') as HTMLTextAreaElement).value); return; }
+  if (act === 'defaults') { setNames(undefined); nameNote = ['Default names restored.']; render(); return; }
+  if (act === 'copy') {
+    const template = N.exportNames(N.namedDatabase(base, pack));
+    const manual = () => { const box = document.getElementById('paste') as HTMLTextAreaElement; box.value = template; box.select(); };
+    navigator.clipboard?.writeText(template).then(() => { b.textContent = 'Copied'; }, manual) ?? manual();
+    return;
+  }
+  if (who && season) { open = who; flash = ''; offerRole = 'rotation'; render(); scrollTo(0, 0); return; }
+  if (to || act === 'back') { open = undefined; flash = ''; }
+  if (pick) { season = newSeason(db, pick, (Math.random() * 2 ** 31) | 0); last = undefined; tab = 'home'; }
+  else if (to) tab = to;
+  else if (act === 'back') { render(); return; }
+  else if (!season) return;
+  else if (act === 'restart') {
+    if (!confirmQuit) { confirmQuit = true; b.textContent = 'Tap again to delete this season'; return; }
+    season = undefined; last = undefined;
+  } else if (act === 'offseason') { flash = ''; C.startOffseason(season); }
+  else if (act === 'next') { flash = ''; if (C.startNextSeason(season)) last = undefined; }
+  else if (act === 'hurt' && open) { const i = season.career.injuries[open]; if (i?.knock) i.playHurt = !i.playHurt; }
+  else if (act === 'auto') season.lineup = M.autoLineup(season);
+  else if (act === 'offer' && open) {
+    const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+    flash = M.offer(season, open, Math.round(Number(val('salary'))), Number(val('years')), offerRole).text;
+  } else if (act === 'release' && open) {
+    if (!confirmQuit) { confirmQuit = true; b.textContent = 'Tap again to release him'; return; }
+    flash = M.release(season, open).text;
+  } else if (act === 'scout' && open) flash = M.toggleScout(season, open).text;
+  else if (act === 'play' || act === 'sim5' || act === 'finish') {
+    if (season.lineup.starters.length !== 5) { tab = 'team'; }
+    else {
+      const rounds = act === 'play' ? 1 : act === 'sim5' ? 5 : 99;
+      for (let i = 0; i < rounds && season.stage !== 'done'; i++) {
+        last = playRound(season) ?? last;
+        if (act === 'sim5' && season.stage !== 'regular') break;
+      }
+    }
+  }
+  confirmQuit = false; save(); render(); if (to || pick) scrollTo(0, 0);
+});
+app.addEventListener('change', e => {
+  const el = e.target as HTMLInputElement;
+  if (el.id === 'file') {
+    const f = el.files?.[0];
+    if (f && f.size > N.MAX_SIZE) { nameNote = ['The file is too large.']; render(); }
+    else f?.text().then(importText);
+    return;
+  }
+  if (!season) return;
+  if (season.live && coach) {
+    const { five, live: key, guard } = el.dataset, me = coach.match.view().sides[coach.side];
+    if (five) {
+      draft ??= new Set(me.players.filter(p => p.on).map(p => p.id));
+      el.checked ? draft.add(five) : draft.delete(five);
+    } else if (guard) command({ t: 'matchup', attacker: guard, defender: el.value }, 'That matchup is not possible.');
+    else if (key === 'double') command({ t: 'double', id: el.value }, '');
+    else if (key === 'goto') command({ t: 'goto', id: el.value }, '');
+    else if (key === 'fouling') command({ t: 'fouling', on: el.checked }, '');
+    else if (key) command({ t: 'tactics', tactics: { ...me.tactics, [key]: el.value } }, '');
+    save(); render(); return;
+  }
+  if (el.dataset.role) {
+    const roles = (season.roles ??= {});
+    if (el.value) roles[el.dataset.role] = el.value as Role; else delete roles[el.dataset.role];
+    save(); render(); return;
+  }
+  const { tactic, start, min } = el.dataset;
+  if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
+  if (el.id === 'plan' && open) { if (el.value) season.career.plans[open] = el.value as C.Focus; else delete season.career.plans[open]; save(); return; }
+  if (el.id === 'from') { from = el.value; render(); return; }
+  if (el.id === 'role') { offerRole = el.value as M.Role; flash = ''; render(); return; }
+  if (tactic) (season.tactics as unknown as Record<string, string>)[tactic] = el.value;
+  else if (start) {
+    const s = season.lineup.starters;
+    if (!el.checked) season.lineup.starters = s.filter(id => id !== start);
+    else if (s.length < 5) s.push(start);
+  } else if (min) season.lineup.minutes[min] = Math.max(0, Math.min(40, Math.round(Number(el.value) || 0)));
+  else return;
+  save(); render();
+});
+render();

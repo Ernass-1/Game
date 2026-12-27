@@ -1,0 +1,28 @@
+{
+  "name": "basketball-manager",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "calibrate": "tsx scripts/calibrate.ts",
+    "build:preview": "node scripts/build-preview.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:app": "node scripts/build-preview.mjs",
+    "tauri": "tauri"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "private": true
+}

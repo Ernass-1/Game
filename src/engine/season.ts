@@ -1,0 +1,174 @@
+import { Rng } from './rng.ts';
+import { createMatch, defaultLineup, type Lineup, type Command, type Match } from './match.ts';
+import { DEFAULT_TACTICS, type Database, type Tactics, type MatchResult } from './types.ts';
+import { startEconomy, afterRound, type Economy } from './market.ts';
+import type { Role } from './roles.ts';
+import { startCareer, matchSquad, injuriesAfterRound, type Career } from './career.ts';
+
+export type Stage = 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'|'offseason';
+export interface Game { stage: Stage; round: number; home: string; away: string; hs?: number; as?: number; series?: string }
+export interface Totals { g:number; sec:number; pts:number; reb:number; ast:number; stl:number; blk:number }
+export interface Season {
+  version: 3; career: Career; seed: number; club: string; world: Database; economy: Economy; tactics: Tactics; lineup: Lineup;
+  stage: Stage; round: number; games: Game[]; seeds: string[]; champion?: string;
+  stats: Record<string, Totals>;
+  /** A match being coached: replaying these commands from the same seed restores it exactly. */
+  roles?: Record<string, Role>;
+  live?: { v?: number; at: number; actions: { at: number; cmd: Command }[] };
+}
+export interface Row { id: string; w: number; l: number; pf: number; pa: number }
+export const ROUNDS = 38;
+
+/** Double round robin (circle method); the second half swaps home and away. */
+export function makeSchedule(ids: string[], seed: number): Game[] {
+  const rng = new Rng(seed), t = [...ids];
+  for (let i = t.length - 1; i > 0; i--) { const j = rng.int(0, i); [t[i], t[j]] = [t[j], t[i]]; }
+  const n = t.length, half: Game[] = [];
+  for (let r = 0; r < n - 1; r++) {
+    const ring = [t[0], ...Array.from({ length: n - 1 }, (_, i) => t[1 + ((i + r) % (n - 1))])];
+    for (let i = 0; i < n / 2; i++) {
+      let h = ring[i], a = ring[n - 1 - i];
+      if ((i === 0 ? r : i) % 2) [h, a] = [a, h];
+      half.push({ stage: 'regular', round: r + 1, home: h, away: a });
+    }
+  }
+  return [...half, ...half.map(g => ({ ...g, round: g.round + n - 1, home: g.away, away: g.home }))];
+}
+
+export function newSeason(db: Database, club: string, seed: number): Season {
+  const c = db.clubs.find(x => x.id === club);
+  if (!c) throw new Error(`Unknown club ${club}`);
+  const world: Database = structuredClone(db);
+  const s: Season = { version: 3, career: undefined as unknown as Career, seed, club, world, economy: undefined as unknown as Economy, tactics: { ...DEFAULT_TACTICS }, lineup: defaultLineup(c), stage: 'regular', round: 1,
+    games: makeSchedule(db.clubs.map(x => x.id), seed), seeds: [], stats: {} };
+  s.economy = startEconomy(s);
+  s.career = startCareer(s);
+  return s;
+}
+
+/** Brings a season saved by an earlier prototype up to date without losing progress. */
+export function upgradeSave(db: Database, old: any): Season {
+  if (old.version === 3) return old as Season;
+  const s = old as Season;
+  if (old.version === 1) { s.world = structuredClone(db); s.economy = startEconomy(s); }
+  s.version = 3;
+  s.career = startCareer(s);
+  return s;
+}
+
+/** Wins, then head-to-head wins and point difference among tied clubs, then overall difference and points. */
+export function standings(s: Season): Row[] {
+  const played = s.games.filter(g => g.stage === 'regular' && g.hs !== undefined);
+  const table = (ids: Set<string>, games: Game[]) => {
+    const rows = new Map<string, Row>([...ids].map(id => [id, { id, w: 0, l: 0, pf: 0, pa: 0 }]));
+    for (const g of games) {
+      const h = rows.get(g.home), a = rows.get(g.away), hw = g.hs! > g.as!;
+      if (h) { h.pf += g.hs!; h.pa += g.as!; hw ? h.w++ : h.l++; }
+      if (a) { a.pf += g.as!; a.pa += g.hs!; hw ? a.l++ : a.w++; }
+    }
+    return rows;
+  };
+  const all = table(new Set(s.world.clubs.map(c => c.id)), played);
+  const mini = new Map<string, Row>();
+  for (const wins of new Set([...all.values()].map(r => r.w))) {
+    const tied = new Set([...all.values()].filter(r => r.w === wins).map(r => r.id));
+    for (const [id, r] of table(tied, played.filter(g => tied.has(g.home) && tied.has(g.away)))) mini.set(id, r);
+  }
+  const diff = (r: Row) => r.pf - r.pa;
+  return [...all.values()].sort((a, b) => b.w - a.w || a.l - b.l || mini.get(b.id)!.w - mini.get(a.id)!.w
+    || diff(mini.get(b.id)!) - diff(mini.get(a.id)!) || diff(b) - diff(a) || b.pf - a.pf || a.id.localeCompare(b.id));
+}
+
+const winner = (g: Game) => (g.hs! > g.as! ? g.home : g.away);
+const loser = (g: Game) => (g.hs! > g.as! ? g.away : g.home);
+
+/** Games that are due now. */
+export const pending = (s: Season) => s.games.filter(g => g.stage === s.stage && g.round === s.round && g.hs === undefined);
+
+/** When nothing is pending, move to the next round or stage and create its games. */
+function progress(s: Season) {
+  const add = (stage: Stage, round: number, home: string, away: string, series?: string) => s.games.push({ stage, round, home, away, series });
+  const of = (stage: Stage, series?: string) => s.games.filter(g => g.stage === stage && (!series || g.series === series));
+  const go = (stage: Stage, round = 1) => { s.stage = stage; s.round = round; };
+  if (s.stage === 'regular') {
+    if (s.round < ROUNDS) return void s.round++;
+    s.seeds = standings(s).slice(0, 10).map(r => r.id);
+    go('playin'); add('playin', 1, s.seeds[6], s.seeds[7], '7v8'); add('playin', 1, s.seeds[8], s.seeds[9], '9v10');
+  } else if (s.stage === 'playin') {
+    const a = of('playin', '7v8')[0], b = of('playin', '9v10')[0];
+    if (s.round === 1) { s.round = 2; add('playin', 2, loser(a), winner(b), '8th'); return; }
+    s.seeds = [...s.seeds.slice(0, 6), winner(a), winner(of('playin', '8th')[0])];
+    go('playoffs');
+    for (const [hi, lo] of [[0, 7], [3, 4], [1, 6], [2, 5]]) add('playoffs', 1, s.seeds[hi], s.seeds[lo], `${hi + 1}v${lo + 1}`);
+  } else if (s.stage === 'playoffs') {
+    const winners: string[] = [];
+    let open = false;
+    for (const key of ['1v8', '4v5', '2v7', '3v6']) {
+      const games = of('playoffs', key), [hi, lo] = [games[0].home, games[0].away];
+      const wins = (id: string) => games.filter(g => winner(g) === id).length;
+      if (wins(hi) === 3) winners.push(hi);
+      else if (wins(lo) === 3) winners.push(lo);
+      else {
+        open = true;
+        const home = s.round + 1 === 3 || s.round + 1 === 4 ? lo : hi; // 2-2-1
+        add('playoffs', s.round + 1, home, home === hi ? lo : hi, key);
+      }
+    }
+    if (open) return void s.round++;
+    go('semis'); add('semis', 1, winners[0], winners[1], 'SF1'); add('semis', 1, winners[2], winners[3], 'SF2');
+  } else if (s.stage === 'semis') {
+    go('final'); add('final', 1, winner(of('semis', 'SF1')[0]), winner(of('semis', 'SF2')[0]), 'Final');
+  } else if (s.stage === 'final') {
+    s.champion = winner(of('final')[0]); s.stage = 'done';
+  }
+}
+
+function setup(s: Season, g: Game): Match {
+  const club = (id: string) => s.world.clubs.find(c => c.id === id)!;
+  const isHome = g.home === s.club, isAway = g.away === s.club;
+  const home = matchSquad(s, club(g.home)), away = matchSquad(s, club(g.away));
+  return createMatch(home.club, away.club, {
+    seed: (s.seed + s.games.indexOf(g) * 7919) >>> 0, neutral: g.stage === 'semis' || g.stage === 'final', log: isHome || isAway,
+    home: isHome ? s.tactics : undefined, away: isAway ? s.tactics : undefined,
+    homeLineup: home.lineup, awayLineup: away.lineup,
+    homeRoles: isHome ? s.roles : undefined, awayRoles: isAway ? s.roles : undefined,
+    // A game saved half-way by the previous version must replay as it was played.
+    ai: s.live && !s.live.v && (isHome || isAway) ? undefined : [!isHome, !isAway],
+  });
+}
+
+/** The user's game this round, rebuilt up to where the coach left it. */
+export function liveMatch(s: Season): { match: Match; side: 0|1; game: Game } | undefined {
+  const game = pending(s).find(g => g.home === s.club || g.away === s.club);
+  if (!game || s.stage === 'offseason' || s.economy.fired) return;
+  const side = game.home === s.club ? 0 : 1, match = setup(s, game);
+  for (const a of s.live?.actions ?? []) { while (match.steps < a.at && !match.done) match.step(); match.apply(side, a.cmd); }
+  while (match.steps < (s.live?.at ?? 0) && !match.done) match.step();
+  return { match, side, game };
+}
+
+/** Plays every pending game. Returns the full result of the user's game, if they had one. */
+export function playRound(s: Season, coached?: MatchResult): MatchResult | undefined {
+  if (s.stage === 'done' || s.stage === 'offseason' || s.economy.fired) return;
+  let mine: MatchResult | undefined;
+  const played = pending(s), stage = s.stage;
+  for (const g of played) {
+    const isHome = g.home === s.club, isAway = g.away === s.club;
+    let m = isHome || isAway ? coached : undefined;
+    if (!m) { const match = setup(s, g); while (!match.done) match.step(); m = match.result(); }
+    g.hs = m.teams[0].score; g.as = m.teams[1].score;
+    if (isHome || isAway) mine = m;
+    for (const team of m.teams) for (const l of team.lines) {
+      if (l.sec <= 0) continue;
+      if (team.clubId === s.club && l.pts > (s.career.best?.pts ?? 0)) s.career.best = { name: l.name, pts: l.pts, year: s.career.year };
+      injuriesAfterRound.played.push({ id: l.id, minutes: l.sec / 60 });
+      const t = (s.stats[l.id] ??= { g:0, sec:0, pts:0, reb:0, ast:0, stl:0, blk:0 });
+      t.g++; t.sec += Math.round(l.sec); t.pts += l.pts; t.reb += l.oreb + l.dreb; t.ast += l.ast; t.stl += l.stl; t.blk += l.blk;
+    }
+  }
+  delete s.live;
+  progress(s);
+  afterRound(s, stage, played);
+  injuriesAfterRound(s, stage);
+  return mine;
+}

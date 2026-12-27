@@ -1,0 +1,358 @@
+import { Rng } from './rng.ts';
+import { ROLES, roleBonus, type Role } from './roles.ts';
+import { DEFAULT_TACTICS, type Attribute, type Club, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
+
+/** Calibration knobs, tuned with scripts/calibrate.ts */
+export const TUNE = {
+  two: { rim: 0.605, post: 0.50, mid: 0.44 }, three: 0.348, ft: 0.768,
+  turnover: 0.152, stealShare: 0.51, floorFoul: 0.17, shootFoul: { rim: 0.172, post: 0.15, mid: 0.055, three: 0.02 },
+  block: { rim: 0.066, post: 0.05, mid: 0.02, three: 0.005 }, offReb: 0.33, assist: 0.61,
+  homeEdge: 1.6, possession: 13.75,
+};
+type Shot = 'rim'|'post'|'mid'|'three';
+interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role }
+interface Side {
+  club: Club; tac: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
+  manual: boolean; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
+  matchups: Record<string, string>; double: string; goTo: string; fouling: boolean;
+}
+export type Talk = 'calm'|'demand'|'encourage';
+export type Command =
+  | { t: 'five'; ids: string[] } | { t: 'auto' } | { t: 'tactics'; tactics: Tactics }
+  | { t: 'timeout'; talk: Talk } | { t: 'matchup'; attacker: string; defender: string }
+  | { t: 'double'; id: string } | { t: 'goto'; id: string } | { t: 'fouling'; on: boolean };
+export interface LiveView {
+  period: number; clock: number; done: boolean; score: [number, number];
+  sides: { clubId: string; tactics: Tactics; manual: boolean; timeouts: number; fouls: number; matchups: Record<string, string>; double: string; goTo: string; fouling: boolean;
+    players: (Line & { energy: number; on: boolean })[] }[];
+}
+
+const MIN_TARGETS = [29, 28, 28, 27, 26, 15, 15, 13, 12, 7, 0, 0];
+const overall = (p: Player) => Object.values(p.ratings).reduce((a, b) => a + b, 0);
+
+export interface Lineup { starters: string[]; minutes: Record<string, number> }
+
+/** Best player at each position starts, then the rest by ability. */
+export function defaultLineup(club: Club): Lineup {
+  const sorted = [...club.players].sort((a, b) => overall(b) - overall(a));
+  const starters = (['PG','SG','SF','PF','C'] as const).map(pos => sorted.find(p => p.pos === pos)).filter((p): p is Player => !!p);
+  const order = [...starters, ...sorted.filter(p => !starters.includes(p))];
+  return { starters: order.slice(0, 5).map(p => p.id), minutes: Object.fromEntries(order.map((p, i) => [p.id, MIN_TARGETS[i] ?? 0])) };
+}
+
+function makeSide(club: Club, tac: Tactics, rng: Rng, lineup = defaultLineup(club)): Side {
+  const first = new Set(lineup.starters);
+  const order = [...club.players].sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || (lineup.minutes[b.id] ?? 0) - (lineup.minutes[a.id] ?? 0));
+  const squad = order.map((p, i): P => ({
+    p, energy: 100, on: i < 5, target: (lineup.minutes[p.id] ?? 0) * 60, form: rng.normal(0, (110 - p.hidden.consistency) / 14),
+    line: { id:p.id, name:p.name, pos:p.pos, sec:0, pts:0, m2:0,a2:0,m3:0,a3:0,ftm:0,fta:0, oreb:0,dreb:0,ast:0,stl:0,blk:0,tov:0,pf:0 },
+  }));
+  return { club, tac, squad, score: 0, quarters: [], fouls: 0, manual: false, boost: 0, boostLeft: 0, timeouts: 0, lateTimeouts: 0, matchups: {}, double: '', goTo: '', fouling: true };
+}
+
+export interface Options { seed: number; home?: Tactics; away?: Tactics; neutral?: boolean; log?: boolean; homeLineup?: Lineup; awayLineup?: Lineup;
+  homeRoles?: Record<string, Role>; awayRoles?: Record<string, Role>;
+  /** Which sides are run by a coach who calls timeouts and adjusts tactics during the game. */
+  ai?: [boolean, boolean] }
+
+export function simulateMatch(homeClub: Club, awayClub: Club, opts: Options): MatchResult {
+  const match = createMatch(homeClub, awayClub, opts);
+  while (!match.done) match.step();
+  return match.result();
+}
+
+/** A match that advances one possession at a time, so a coach can step in between. */
+export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
+  for (const c of [homeClub, awayClub]) if (c.players.length < 5) throw new Error(`${c.name} needs at least 5 players`);
+  const rng = new Rng(opts.seed);
+  const sides: [Side, Side] = [makeSide(homeClub, opts.home ?? DEFAULT_TACTICS, rng, opts.homeLineup), makeSide(awayClub, opts.away ?? DEFAULT_TACTICS, rng, opts.awayLineup)];
+  for (const [i, roles] of [opts.homeRoles, opts.awayRoles].entries()) for (const x of sides[i].squad) x.role = roles?.[x.p.id];
+  const events: Event[] = [];
+  let period = 1, clock = 600, offense: 0|1 = rng.chance(0.5) ? 0 : 1;
+
+  const NATURAL = { usage: 1, pass: 1, three: 1, drive: 1, post: 1 };
+  const spec = (x: P) => (x.role ? ROLES[x.role] : NATURAL);
+  const rate = (s: 0|1, x: P, a: Attribute) =>
+    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
+  const on = (s: 0|1) => sides[s].squad.filter(x => x.on);
+  const avg = (s: 0|1, a: Attribute) => { const f = on(s); return f.reduce((t, x) => t + rate(s, x, a), 0) / f.length; };
+  const log = (side: 0|1, text: string) => { if (opts.log !== false) events.push({ period, clock: Math.max(0, Math.round(clock)), side, text, score: [sides[0].score, sides[1].score] }); };
+  const score = (s: 0|1, x: P, pts: number) => { sides[s].score += pts; sides[s].quarters[period - 1] += pts; x.line.pts += pts; };
+
+  function substitute() {
+    const length = period > 4 ? 300 : 600;
+    const elapsed = period > 4 ? 2400 : (period - 1) * 600 + (length - clock);
+    const closing = period >= 4 && clock < 240;
+    for (const s of sides) {
+      const fouledOut = (x: P) => x.line.pf >= 5;
+      // Higher need = should be on court now.
+      const need = (x: P) => {
+        if (fouledOut(x)) return -1e9;
+        if (closing) return overall(x.p) / 25 * 10 + x.energy + (x.target > 1200 ? 100 : 0);
+        const behind = x.target * Math.min(1, elapsed / 2400) - x.line.sec;
+        const foulTrouble = period < 4 && x.line.pf >= period + 1 ? 300 : 0;
+        return behind + (x.energy - 75) * 6 + (x.target ? 0 : -600) - foulTrouble + (x.on ? 90 : 0);
+      };
+      if (s.manual) {
+        // The coach picks the five; only fouled-out players are replaced for him.
+        for (const x of s.squad.filter(q => q.on && fouledOut(q))) {
+          const next = s.squad.filter(q => !q.on && !fouledOut(q)).sort((a, b) => Number(b.p.pos === x.p.pos) - Number(a.p.pos === x.p.pos) || b.energy - a.energy)[0];
+          if (next) { x.on = false; next.on = true; }
+        }
+        continue;
+      }
+      const five = [...s.squad].sort((a, b) => need(b) - need(a)).slice(0, 5);
+      for (const x of s.squad) x.on = five.includes(x);
+    }
+  }
+
+  function elapse(sec: number) {
+    sec = Math.min(sec, clock); clock -= sec;
+    for (const s of sides) for (const x of s.squad) {
+      if (x.on) { x.line.sec += sec; x.energy = Math.max(30, x.energy - sec * (0.115 - x.p.ratings.stamina * 0.00065)); }
+      else x.energy = Math.min(100, x.energy + sec * 0.12);
+    }
+  }
+
+  function foul(s: 0|1): P {
+    const x = rng.weighted(on(s), q => (130 - q.p.ratings.defIQ) * (q.line.pf >= 4 ? 0.4 : 1));
+    x.line.pf++; sides[s].fouls++;
+    if (x.line.pf === 5) log(s, `${x.p.name} fouls out`);
+    return x;
+  }
+
+  /** Returns true if the last free throw missed. */
+  function freeThrows(s: 0|1, x: P, n: number): boolean {
+    let missed = false, made = 0;
+    for (let i = 0; i < n; i++) {
+      const late = period >= 4 && clock < 120 ? (x.p.ratings.composure - 65) * 0.001 : 0;
+      missed = !rng.chance(Math.min(0.95, TUNE.ft + (rate(s, x, 'freeThrow') - 73) * 0.0050 + late));
+      x.line.fta++; if (!missed) { x.line.ftm++; made++; score(s, x, 1); }
+    }
+    log(s, `${x.p.name} makes ${made} of ${n} free throws`);
+    return missed;
+  }
+
+  function rebound(off: 0|1): 0|1 {
+    const def = (1 - off) as 0|1;
+    const pOff = TUNE.offReb + (avg(off, 'offReb') - avg(def, 'defReb')) * 0.004 - (sides[def].tac.defense === 'zone' ? -0.015 : 0);
+    const side = rng.chance(pOff) ? off : def;
+    const attr: Attribute = side === off ? 'offReb' : 'defReb';
+    const x = rng.weighted(on(side), q => Math.pow(rate(side, q, attr) / 60, 4));
+    if (side === off) x.line.oreb++; else x.line.dreb++;
+    log(side, `${x.p.name} grabs the ${side === off ? 'offensive' : 'defensive'} rebound`);
+    return side;
+  }
+
+  /** Plays one chance. Returns the side that has the ball next. */
+  function play(off: 0|1, secondChance: boolean): { next: 0|1; second: boolean } {
+    const def = (1 - off) as 0|1, o = sides[off], d = sides[def];
+    const flip = { next: def, second: false };
+    // Late in a close game the team that trails fouls to stop the clock.
+    const lead = o.score - d.score;
+    if (d.fouling && period >= 4 && clock <= 40 && clock > 2 && lead >= 1 && lead <= 8) {
+      elapse(rng.int(2, 4));
+      const fouler = foul(def); substitute();
+      log(def, `${fouler.p.name} fouls to stop the clock`);
+      if (d.fouls >= 5) {
+        const x = rng.weighted(on(off), q => Math.pow(rate(off, q, 'handling') / 70, 4));
+        return freeThrows(off, x, 2) ? { next: rebound(off), second: true } : flip;
+      }
+      return { next: off, second: true };
+    }
+    const pace = { slow: 1.12, normal: 1, fast: 0.89 }[o.tac.pace];
+    const time = secondChance ? rng.int(4, 12) : Math.min(24, Math.max(4, rng.normal(TUNE.possession * pace, 4)));
+    if (time >= clock) { if (clock < 3) { elapse(clock); return flip; } }
+    elapse(time);
+
+    const handler = rng.weighted(on(off), q => Math.pow(q.p.tendencies.pass * spec(q).pass, 2) * rate(off, q, 'handling'));
+    const pTov = TUNE.turnover * (secondChance ? 0.5 : 1) - (rate(off, handler, 'handling') - 70) * 0.0012
+      + (avg(def, 'steal') - 70) * 0.0015 + (o.tac.pace === 'fast' ? 0.012 : o.tac.pace === 'slow' ? -0.01 : 0);
+    if (rng.chance(pTov)) {
+      const loser = rng.chance(0.55) ? handler : rng.pick(on(off));
+      loser.line.tov++;
+      if (rng.chance(TUNE.stealShare)) {
+        const thief = rng.weighted(on(def), q => Math.pow(rate(def, q, 'steal') / 60, 3));
+        thief.line.stl++; log(def, `${thief.p.name} steals from ${loser.p.name}`);
+      } else log(off, `${loser.p.name} turns it over`);
+      return flip;
+    }
+    if (rng.chance(TUNE.floorFoul)) {
+      foul(def); substitute();
+      if (d.fouls >= 5) {
+        const x = rng.pick(on(off));
+        return freeThrows(off, x, 2) ? { next: rebound(off), second: true } : flip;
+      }
+      log(def, `Foul on ${d.club.short}`);
+      return { next: off, second: true };
+    }
+
+    // Who shoots: scorers with confidence in their reads take more shots.
+    const skill = (q: P) => Math.max(rate(off, q, 'threePoint'), rate(off, q, 'midRange'), rate(off, q, 'layup'), rate(off, q, 'post')) * 0.7 + rate(off, q, 'offIQ') * 0.3;
+    const clutch = period >= 4 && clock < 120 && Math.abs(o.score - d.score) <= 6;
+    const x = rng.weighted(on(off), q => Math.pow(skill(q) / 70, 5) * (130 - q.p.tendencies.pass * 0.45) * (0.5 + q.energy / 200) * spec(q).usage
+      * (clutch && q.p.id === o.goTo ? 3 : 1) * (q.p.id === d.double ? 0.72 : 1));
+    const r = spec(x), f = o.tac.focus;
+    const t = { three: x.p.tendencies.three * r.three, drive: x.p.tendencies.drive * r.drive, post: x.p.tendencies.post * r.post };
+    const w: Record<Shot, number> = {
+      three: Math.pow(t.three / 60, 1.6) * 46 * (f === 'outside' ? 1.25 : f === 'inside' ? 0.75 : 1) * (d.tac.defense === 'zone' ? 1.18 : 1),
+      rim: t.drive * 0.62 * (f === 'inside' ? 1.15 : f === 'outside' ? 0.88 : 1) * (d.tac.defense === 'zone' ? 0.85 : 1),
+      post: t.post * 0.27 * (f === 'inside' ? 1.35 : f === 'outside' ? 0.7 : 1),
+      mid: 11,
+    };
+    const shot = rng.weighted(['rim','post','mid','three'] as Shot[], s => w[s]);
+    // A switching defense leaves random matchups; man and zone keep like on like.
+    const assigned = on(def).find(q => q.p.id === d.matchups[x.p.id]);
+    const defender = assigned ?? (d.tac.defense === 'switch' ? rng.pick(on(def)) : on(def).find(q => q.p.pos === x.p.pos) ?? rng.pick(on(def)));
+    const inside = shot === 'rim' || shot === 'post';
+    const attack = shot === 'three' ? rate(off, x, 'threePoint') : shot === 'mid' ? rate(off, x, 'midRange')
+      : shot === 'post' ? rate(off, x, 'post') : (rate(off, x, 'layup') + rate(off, x, 'dunk')) / 2;
+    const guard: Attribute = inside ? 'interiorD' : 'perimeterD';
+    const resist = rate(def, defender, guard) * 0.6 + avg(def, 'defIQ') * 0.4;
+    let edge = (attack - 70) * 0.0028 - (resist - 70) * 0.0027 + (avg(off, 'offIQ') - 70) * 0.0012;
+    if (d.tac.defense === 'zone') edge += inside ? -0.025 : 0.012;
+    if (d.tac.defense === 'switch') edge += shot === 'three' ? -0.012 : shot === 'post' ? 0.02 : 0;
+
+    // A double team makes the target's shots harder and leaves a team mate open.
+    if (d.double && on(off).some(q => q.p.id === d.double)) edge += x.p.id === d.double ? -0.06 : 0.022;
+
+    const fouled = rng.chance(TUNE.shootFoul[shot] * (130 - defender.p.ratings.defIQ) / 60);
+    if (!fouled && rng.chance(TUNE.block[shot] * Math.pow(rate(def, defender, 'block') / 65, 2))) {
+      const blocker = rng.weighted(on(def), q => Math.pow(rate(def, q, 'block') / 60, 4));
+      blocker.line.blk++; if (shot === 'three') x.line.a3++; else x.line.a2++;
+      log(def, `${blocker.p.name} blocks ${x.p.name}`);
+      const side = rebound(off); return { next: side, second: side === off };
+    }
+    const base = shot === 'three' ? TUNE.three : TUNE.two[shot];
+    const made = rng.chance((base + edge) * (fouled ? 0.62 : 1));
+    const label = { rim: 'at the rim', post: 'in the post', mid: 'from mid-range', three: 'from three' }[shot];
+    // A missed shot with a foul does not count as an attempt.
+    if (made || !fouled) { if (shot === 'three') { x.line.a3++; if (made) x.line.m3++; } else { x.line.a2++; if (made) x.line.m2++; } }
+    if (fouled) foul(def);
+    if (made) {
+      score(off, x, shot === 'three' ? 3 : 2);
+      let helper = '';
+      if (rng.chance(TUNE.assist + (avg(off, 'vision') - 70) * 0.004 + (shot === 'three' ? 0.1 : shot === 'post' ? -0.2 : 0))) {
+        const a = rng.weighted(on(off).filter(q => q !== x), q => Math.pow(q.p.tendencies.pass * spec(q).pass / 50, 2.5) * rate(off, q, 'vision'));
+        a.line.ast++; helper = ` (assist ${a.p.name})`;
+      }
+      log(off, `${x.p.name} scores ${label}${helper}`);
+      if (fouled) { substitute(); if (freeThrows(off, x, 1)) { const s = rebound(off); return { next: s, second: s === off }; } }
+      else if (rng.chance(0.3)) substitute();
+      return flip;
+    }
+    if (fouled) {
+      substitute();
+      return freeThrows(off, x, shot === 'three' ? 3 : 2) ? ((s) => ({ next: s, second: s === off }))(rebound(off)) : flip;
+    }
+    log(off, `${x.p.name} misses ${label}`);
+    const side = rebound(off); return { next: side, second: side === off };
+  }
+
+  let second = false, done = false, steps = 0;
+  function startPeriod() {
+    for (const s of sides) {
+      s.quarters[period - 1] = 0;
+      if (period <= 4) s.fouls = 0;
+      if (period === 1) s.timeouts = 2;
+      if (period === 3) { s.timeouts = 3; s.lateTimeouts = 0; }
+      if (period > 4) s.timeouts = 1;
+    }
+    clock = period <= 4 ? 600 : 300;
+    for (const s of sides) for (const x of s.squad) x.energy = Math.min(100, x.energy + (period === 3 ? 30 : 10));
+    second = false; substitute();
+  }
+  startPeriod();
+
+  // The computer's coaching. It only looks at what has happened on court.
+  const run = [0, 0], conceded = [{ inside: 0, three: 0 }, { inside: 0, three: 0 }], seen: [number, number] = [0, 0];
+  // Announce each adjustment once a quarter, so the play-by-play is not flooded.
+  const announced = new Set<string>();
+  const say = (i: 0|1, text: string) => { if (!announced.has(period + text)) { announced.add(period + text); log(i, text); } };
+  function coach(i: 0|1) {
+    const s = sides[i], other = sides[(1 - i) as 0|1], behind = other.score - s.score;
+    if (run[i] >= 8 && s.timeouts > 0 && (period >= 4 || s.timeouts > 1) && apply(i, { t: 'timeout', talk: behind >= 6 ? 'demand' : Math.abs(behind) <= 6 ? 'calm' : 'encourage' })) run[i] = 0;
+    const tac = { ...s.tac };
+    const late = period >= 4 && clock < 360;
+    tac.pace = behind >= 10 && period >= 3 ? 'fast' : behind <= -10 && late ? 'slow' : 'normal';
+    tac.focus = behind >= 12 && late ? 'outside' : 'balanced';
+    const c = conceded[i];
+    if (c.inside + c.three >= 30) {
+      tac.defense = c.inside > c.three * 2.5 ? 'zone' : 'man';
+      c.inside = c.three = 0;
+    }
+    if (tac.defense !== s.tac.defense) say(i, `${s.club.short} switch to ${tac.defense === 'man' ? 'man-to-man' : tac.defense} defense`);
+    if (tac.pace !== s.tac.pace && tac.pace !== 'normal') say(i, `${s.club.short} ${tac.pace === 'fast' ? 'speed up the game' : 'slow the game down'}`);
+    s.tac = tac;
+    const hot = other.squad.filter(x => x.on && x.line.pts >= 16).sort((a, b) => b.line.pts - a.line.pts)[0];
+    const double = hot && hot.line.pts * 2400 / Math.max(600, hot.line.sec) >= 26 ? hot.p.id : '';
+    if (double && double !== s.double) say(i, `${s.club.short} double-team ${hot!.p.name}`);
+    s.double = double;
+    s.goTo = [...s.squad].filter(x => x.on).sort((a, b) => b.line.pts - a.line.pts)[0]?.p.id ?? '';
+  }
+  function watch() {
+    const gained: [number, number] = [sides[0].score - seen[0], sides[1].score - seen[1]];
+    for (const i of [0, 1] as const) {
+      const theirs = gained[1 - i];
+      if (gained[i] > 0) run[i] = 0;
+      run[i] += theirs;
+      if (theirs === 3) conceded[i].three += theirs; else if (theirs === 2) conceded[i].inside += theirs;
+      seen[i] = sides[i].score;
+    }
+    for (const i of [0, 1] as const) if (opts.ai?.[i]) coach(i);
+  }
+
+  function step() {
+    if (done) return;
+    const r = play(offense, second);
+    offense = r.next; second = r.second; steps++;
+    for (const s of sides) if (s.boostLeft > 0 && --s.boostLeft === 0) s.boost = 0;
+    if (rng.chance(0.13)) substitute();
+    if (opts.ai && clock > 0) watch();
+    if (clock <= 0) {
+      if (period >= 4 && sides[0].score !== sides[1].score) done = true;
+      else { period++; startPeriod(); }
+    }
+  }
+
+  /** Returns false when the rules do not allow the command. */
+  function apply(side: 0|1, c: Command): boolean {
+    if (done) return false;
+    const s = sides[side], other = sides[(1 - side) as 0|1];
+    const mine = (id: string) => s.squad.some(x => x.p.id === id), theirs = (id: string) => other.squad.some(x => x.p.id === id);
+    if (c.t === 'five') {
+      const five = s.squad.filter(x => c.ids.includes(x.p.id) && x.line.pf < 5);
+      if (five.length !== Math.min(5, s.squad.filter(x => x.line.pf < 5).length)) return false;
+      s.manual = true;
+      for (const x of s.squad) x.on = five.includes(x);
+    } else if (c.t === 'auto') { s.manual = false; substitute(); }
+    else if (c.t === 'tactics') s.tac = { ...c.tactics };
+    else if (c.t === 'timeout') {
+      const late = period === 4 && clock <= 120;
+      if (s.timeouts <= 0 || (late && s.lateTimeouts >= 2)) return false;
+      s.timeouts--; if (late) s.lateTimeouts++;
+      const behind = other.score - s.score;
+      // The right words depend on the score; the wrong ones cost a little.
+      s.boost = c.talk === 'encourage' ? 1 : c.talk === 'demand' ? (behind >= 6 ? 2.5 : behind < -4 ? -1.5 : 0.5) : (Math.abs(behind) <= 6 ? 2 : 0);
+      s.boostLeft = 16; other.boost = Math.min(other.boost, 0);
+      for (const x of s.squad) x.energy = Math.min(100, x.energy + (x.on ? 7 : 2));
+      log(side, `Timeout ${s.club.short}`);
+    } else if (c.t === 'matchup') {
+      if (!theirs(c.attacker) || (c.defender && !mine(c.defender))) return false;
+      if (c.defender) s.matchups[c.attacker] = c.defender; else delete s.matchups[c.attacker];
+    } else if (c.t === 'double') { if (c.id && !theirs(c.id)) return false; s.double = c.id; }
+    else if (c.t === 'goto') { if (c.id && !mine(c.id)) return false; s.goTo = c.id; }
+    else s.fouling = c.on;
+    return true;
+  }
+
+  const view = (): LiveView => ({
+    period, clock: Math.max(0, Math.round(clock)), done, score: [sides[0].score, sides[1].score],
+    sides: sides.map(s => ({ clubId: s.club.id, tactics: s.tac, manual: s.manual, timeouts: s.timeouts, fouls: s.fouls, matchups: s.matchups, double: s.double, goTo: s.goTo, fouling: s.fouling,
+      players: s.squad.map(x => ({ ...x.line, energy: Math.round(x.energy), on: x.on })) })),
+  });
+  const teamResult = (s: Side) => ({ clubId: s.club.id, score: s.score, quarters: s.quarters, lines: s.squad.map(x => x.line) });
+  const result = (): MatchResult => ({ seed: opts.seed, teams: [teamResult(sides[0]), teamResult(sides[1])], events });
+  return { step, apply, view, result, events, get done() { return done; }, get steps() { return steps; } };
+}
+export type Match = ReturnType<typeof createMatch>;

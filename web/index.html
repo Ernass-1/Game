@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Basketball Manager</title><meta name="claude:search" content="A basketball manager game prototype. Pick a fictional club, set tactics and lineup, and play a season with standings, play-in, playoffs and Final Four.">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1c1b19;--mute:#6f6a60;--line:#e2ddd2;--accent:#c4520f}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--card:#1f1d1a;--ink:#eeeae2;--mute:#9d978b;--line:#34302a;--accent:#f07a32}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding:16px;max-width:900px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px}p{color:var(--mute);margin:0 0 14px}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:10px}.teams div{display:grid;gap:6px;align-content:start;min-width:0}
+select,button{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;min-width:0}
+button{background:var(--accent);border:0;color:#fff;font-weight:600;margin-top:12px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}td,th{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th{text-align:left;position:sticky;left:0;background:var(--card);font-weight:500}small{color:var(--mute)}
+i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}.final{font-weight:700;font-size:18px;color:var(--accent)}
+ul{list-style:none;padding:0;margin:0;max-height:360px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+li{display:grid;grid-template-columns:64px 1fr auto;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);font-size:13px}li span:first-child{color:var(--mute)}
+#score{margin-top:16px}
+h3{font-size:14px;margin:14px 0 6px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+nav button{margin:0;padding:8px 2px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:13px}
+nav button[aria-current]{background:var(--accent);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:8px 0 14px}.card h2{margin:6px 0}
+button.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.clubs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.clubs button{margin:0;text-align:left;font-weight:500}
+.grid{display:grid;gap:8px}label{display:grid;gap:4px;color:var(--mute);margin-bottom:8px}
+input[type=number]{width:58px;min-width:58px;font:inherit;padding:5px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+tr.po th{box-shadow:inset 3px 0 var(--accent)}tr.pi th{box-shadow:inset 3px 0 var(--mute)}tr.me th,tr.me td{font-weight:700;color:var(--accent)}
+.grid input[type=number]{width:100%;padding:9px}
+button.link{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px}button.link:focus-visible{outline:2px solid var(--accent)}
+.card button{margin-top:8px}.quit button{margin-top:8px}textarea,input[type=file]{width:100%;font:13px ui-monospace,monospace;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:6px 0}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.controls button{margin:0}
+.board{margin:0 0 10px}label.check{display:flex;align-items:center;gap:8px}tr.out{opacity:.45}details button{margin-top:8px}button:disabled{opacity:.5}
+.warn{color:var(--accent)}summary{cursor:pointer;padding:12px 0;font-weight:600}.quit{margin-top:28px}
+</style></head><body>
+<main id="app"></main>
+<!--SCRIPT-->
+</body></html>

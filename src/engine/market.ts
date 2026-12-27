@@ -1,0 +1,208 @@
+import { Rng } from './rng.ts';
+import { defaultLineup } from './match.ts';
+import { standings, ROUNDS, type Season, type Game, type Stage } from './season.ts';
+import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
+
+// All money is in thousands of euros.
+export interface Contract { salary: number; years: number }
+export interface Entry { round: string; text: string; amount: number }
+export interface Economy {
+  contracts: Record<string, Contract>; cash: number; salaryBudget: number;
+  ledger: Entry[]; news: string[];
+  scouting: string[]; knowledge: Record<string, number>;
+  goal: number; confidence: number; fired: boolean;
+}
+export type Role = 'star'|'starter'|'rotation'|'bench';
+export const DEADLINE = 28, MIN_ROSTER = 10, MAX_ROSTER = 16, MAX_SCOUTED = 3;
+
+export const overall = (p: Player) => ATTRIBUTES.reduce((t, a) => t + p.ratings[a], 0) / ATTRIBUTES.length;
+const round10 = (v: number) => Math.round(v / 10) * 10;
+/** What a player is worth per season. */
+export function value(p: Player): number {
+  const age = p.age > 32 ? 1 - (p.age - 32) * 0.1 : p.age < 22 ? 0.75 : 1;
+  return Math.max(50, round10(90 * Math.exp((overall(p) - 55) / 9.5) * Math.max(0.5, age)));
+}
+
+export const roster = (s: Season, clubId = s.club) => s.world.clubs.find(c => c.id === clubId)!.players;
+export const payroll = (s: Season, clubId = s.club) => roster(s, clubId).reduce((t, p) => t + (s.economy.contracts[p.id].years > 0 ? s.economy.contracts[p.id].salary : 0), 0);
+export const clubOf = (s: Season, id: string): Club | undefined => s.world.clubs.find(c => c.players.some(p => p.id === id));
+export const findPlayer = (s: Season, id: string): Player | undefined => clubOf(s, id)?.players.find(p => p.id === id) ?? s.world.freeAgents.find(p => p.id === id);
+export const windowOpen = (s: Season) => s.stage === 'offseason' || (s.stage === 'regular' && s.round <= DEADLINE);
+
+export const GOALS: Record<number, string> = { 1: 'Win the title', 6: 'Reach the playoffs', 10: 'Reach the play-in', 17: 'Avoid the bottom three' };
+const goalFor = (rank: number) => (rank <= 2 ? 1 : rank <= 6 ? 6 : rank <= 12 ? 10 : 17);
+const rankByStrength = (s: Season) => [...s.world.clubs].sort((a, b) => b.strength - a.strength).findIndex(c => c.id === s.club) + 1;
+
+export function startEconomy(s: Season): Economy {
+  const rng = new Rng(s.seed ^ 0x51ab);
+  const contracts: Record<string, Contract> = {};
+  for (const c of s.world.clubs) for (const p of c.players) contracts[p.id] = { salary: round10(value(p) * (0.9 + rng.next() * 0.2)), years: rng.int(1, p.age > 31 ? 2 : 3) };
+  const e: Economy = { contracts, cash: 0, salaryBudget: 0, ledger: [], news: [], scouting: [], knowledge: {}, goal: goalFor(rankByStrength(s)), confidence: 60, fired: false };
+  const wages = s.world.clubs.find(c => c.id === s.club)!.players.reduce((t, p) => t + contracts[p.id].salary, 0);
+  e.salaryBudget = round10(wages * 1.12);
+  e.cash = round10(wages * 0.2);
+  return e;
+}
+
+/** Money coming in and going out for the user's club. Sized so that a normal season roughly breaks even. */
+export function book(s: Season, text: string, amount: number) {
+  const round = s.stage === 'regular' ? `R${s.round}` : s.stage === 'offseason' ? 'Summer' : 'Post';
+  amount = Math.round(amount);
+  s.economy.cash += amount;
+  s.economy.ledger.unshift({ round, text, amount });
+  s.economy.ledger.length = Math.min(s.economy.ledger.length, 60);
+}
+
+export function afterRound(s: Season, stage: Stage, played: Game[]) {
+  const e = s.economy, me = s.world.clubs.find(c => c.id === s.club)!;
+  const mine = played.find(g => g.home === s.club || g.away === s.club);
+  const won = mine ? (mine.home === s.club) === (mine.hs! > mine.as!) : false;
+  const size = e.salaryBudget; // bigger clubs have bigger crowds and sponsors
+  if (mine && mine.home === s.club && stage !== 'semis' && stage !== 'final') book(s, 'Tickets', size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
+  if (mine && won) book(s, 'Prize money', size * (stage === 'regular' ? 0.004 : 0.012));
+  if (s.champion === s.club) book(s, 'Champions bonus', size * 0.15);
+  if (stage === 'regular') {
+    book(s, 'Sponsors and TV', size * 0.025);
+    book(s, 'Salaries', -payroll(s) / ROUNDS);
+    book(s, 'Staff, travel and arena', -size * 0.009);
+  }
+  for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25);
+  e.scouting = e.scouting.filter(id => e.knowledge[id] < 1 && clubOf(s, id)?.id !== s.club);
+
+  if (mine) {
+    const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;
+    const foe = mine.home === s.club ? mine.away : mine.home;
+    const expected = 1 / (1 + Math.exp(-(me.strength - strength(foe) + (mine.home === s.club ? 2 : -2)) / 4));
+    e.confidence += (Number(won) - expected) * 7 - (e.cash < 0 ? 1.5 : 0);
+    e.confidence = Math.max(0, Math.min(100, e.confidence));
+  }
+  if (stage === 'regular') {
+    const place = standings(s).findIndex(r => r.id === s.club) + 1;
+    if (s.stage !== 'regular') e.confidence = Math.max(0, Math.min(100, e.confidence + (place <= e.goal || (e.goal === 1 && place <= 4) ? 10 : -25)));
+    aiMoves(s);
+  }
+  // No board keeps a coach who has barely won a game by mid-season.
+  const wins = stage === 'regular' ? standings(s).find(r => r.id === s.club)!.w : Infinity;
+  if ((e.confidence < 12 && (s.stage !== 'regular' || s.round > 15)) || (s.round > 20 && wins <= 2)) e.fired = true;
+}
+
+/** AI clubs occasionally replace their weakest player with a better free agent. */
+function aiMoves(s: Season) {
+  if (!windowOpen(s)) return;
+  const rng = new Rng((s.seed + s.round * 104729) >>> 0);
+  for (const c of s.world.clubs) {
+    if (c.id === s.club || !rng.chance(c.players.length < 12 ? 0.8 : 0.04)) continue;
+    const worst = [...c.players].sort((a, b) => overall(a) - overall(b))[0];
+    const cap = payroll(s, c.id) * 0.12;
+    const target = s.world.freeAgents.filter(p => value(p) <= cap && (c.players.length < 12 || overall(p) > overall(worst) + 3) && !s.economy.scouting.includes(p.id))
+      .sort((a, b) => overall(b) - overall(a))[0];
+    if (!target) continue;
+    if (c.players.length >= 12) move(s, worst.id, undefined);
+    move(s, target.id, c.id, { salary: value(target), years: 1 });
+    s.economy.news.unshift(`${c.name} signed ${target.name}`);
+  }
+  s.economy.news.length = Math.min(s.economy.news.length, 15);
+}
+
+export function move(s: Season, id: string, to: string | undefined, contract?: Contract) {
+  const p = findPlayer(s, id)!, from = clubOf(s, id);
+  if (from) from.players = from.players.filter(x => x.id !== id);
+  else s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== id);
+  if (to) { s.world.clubs.find(c => c.id === to)!.players.push(p); s.economy.contracts[id] = contract!; }
+  else { s.world.freeAgents.push(p); delete s.economy.contracts[id]; }
+  if (from?.id === s.club || to === s.club) fixLineup(s);
+}
+
+/** Keeps the user's choices while filling gaps left by departures. */
+export function fixLineup(s: Season) {
+  const players = roster(s), ids = new Set(players.map(p => p.id)), l = s.lineup;
+  l.starters = l.starters.filter(id => ids.has(id));
+  let freed = 0;
+  for (const id of Object.keys(l.minutes)) if (!ids.has(id)) { freed += l.minutes[id]; delete l.minutes[id]; }
+  for (const p of players) l.minutes[p.id] ??= 0;
+  const best = [...players].sort((a, b) => overall(b) - overall(a));
+  for (const p of best) if (l.starters.length < 5 && !l.starters.includes(p.id)) l.starters.push(p.id);
+  while (freed > 0) {
+    const next = best.filter(p => l.minutes[p.id] < 32).sort((a, b) => l.minutes[b.id] - l.minutes[a.id])[0];
+    if (!next) break;
+    const add = Math.min(freed, 32 - l.minutes[next.id]); l.minutes[next.id] += add; freed -= add;
+  }
+}
+
+export const autoLineup = (s: Season) => defaultLineup(s.world.clubs.find(c => c.id === s.club)!);
+
+/** The salary a player wants from the user's club for this role. */
+export function asking(s: Season, p: Player, role: Role): number {
+  const me = s.world.clubs.find(c => c.id === s.club)!;
+  const rank = [...me.players.filter(x => x.id !== p.id)].filter(x => overall(x) > overall(p)).length; // team mates who are better
+  const fair = rank < 2 ? 'star' : rank < 5 ? 'starter' : rank < 9 ? 'rotation' : 'bench';
+  const levels: Role[] = ['bench','rotation','starter','star'];
+  const gap = levels.indexOf(fair) - levels.indexOf(role); // positive: offered less than he deserves
+  const roleFactor = gap > 0 ? 1 + gap * (0.1 + p.hidden.ambition / 600) : 1 + gap * 0.05;
+  const appeal = 1 + (73 - me.strength) * 0.012; // weaker clubs must pay more
+  const stay = clubOf(s, p.id)?.id === s.club ? 1 - p.hidden.loyalty / 700 : 1;
+  return round10(value(p) * roleFactor * appeal * stay * 1.02);
+}
+
+/** The fee that buys a player out of his contract. */
+export const buyout = (s: Season, id: string) => { const c = s.economy.contracts[id]; return c ? round10(c.salary * (0.5 + 0.35 * c.years)) : 0; };
+/** Cost of releasing one of your own players now. */
+export const releaseCost = (s: Season, id: string) => s.stage === 'offseason' && s.economy.contracts[id].years <= 0 ? 0 : round10(s.economy.contracts[id].salary * 0.5 * (s.stage === 'regular' ? (ROUNDS - s.round + 1) / ROUNDS : s.stage === 'offseason' ? 1 : 0));
+
+export interface Reply { ok: boolean; text: string }
+const no = (text: string): Reply => ({ ok: false, text });
+
+export function offer(s: Season, id: string, salary: number, years: number, role: Role): Reply {
+  const p = findPlayer(s, id);
+  if (!p) return no('Player not found.');
+  if (!Number.isFinite(salary) || salary <= 0 || ![1,2,3].includes(years)) return no('Enter a salary and contract length.');
+  const from = clubOf(s, id), own = from?.id === s.club, e = s.economy;
+  const fee = from && !own ? buyout(s, id) : 0;
+  if (own && s.stage === 'offseason' && s.career.refused.includes(id)) return no(`${p.name} has decided to leave.`);
+  if (!own) {
+    if (!windowOpen(s)) return no(`The transfer window closed after round ${DEADLINE}.`);
+    if (roster(s).length >= MAX_ROSTER) return no(`Your roster is full (${MAX_ROSTER}). Release someone first.`);
+    if (from && from.players.length <= MIN_ROSTER) return no(`${from.name} cannot sell: their squad is too small.`);
+    if (fee > e.cash) return no(`You cannot afford the ${money(fee)} buyout.`);
+  }
+  const counted = own && e.contracts[id].years > 0 ? e.contracts[id].salary : 0;
+  const after = payroll(s) + salary - counted;
+  if (after > e.salaryBudget) return no(`The board refuses: salaries would be ${money(after)}, the budget is ${money(e.salaryBudget)}.`);
+  const want = asking(s, p, role) * (years === 3 && p.age < 25 ? 1.06 : years === 1 && p.age > 30 ? 1.05 : 1);
+  if (salary < want * 0.97) return no(salary < want * 0.75 ? `${p.name}'s agent calls the offer far too low.` : `${p.name} wants a bit more money for that role.`);
+  if (own) { e.contracts[id] = { salary, years }; return { ok: true, text: `${p.name} signed a new contract.` }; }
+  if (fee) book(s, `Buyout: ${p.name}`, -fee);
+  move(s, id, s.club, { salary, years });
+  delete e.knowledge[id];
+  e.scouting = e.scouting.filter(x => x !== id);
+  return { ok: true, text: `${p.name} has joined your club.` };
+}
+
+export function release(s: Season, id: string): Reply {
+  if (clubOf(s, id)?.id !== s.club) return no('Not your player.');
+  if (roster(s).length <= MIN_ROSTER) return no(`You need at least ${MIN_ROSTER} players.`);
+  const p = findPlayer(s, id)!, cost = releaseCost(s, id);
+  if (cost) book(s, `Release: ${p.name}`, -cost);
+  move(s, id, undefined);
+  return { ok: true, text: `${p.name} was released.` };
+}
+
+export function toggleScout(s: Season, id: string): Reply {
+  const e = s.economy;
+  if (e.scouting.includes(id)) { e.scouting = e.scouting.filter(x => x !== id); return { ok: true, text: 'Scout recalled.' }; }
+  if (e.scouting.length >= MAX_SCOUTED) return no(`Your scouts can watch ${MAX_SCOUTED} players at once.`);
+  e.scouting.push(id);
+  return { ok: true, text: 'Scout assigned. You learn more after each round.' };
+}
+
+/** What you know about a rating: exact for your own players, a range for others. */
+export function known(s: Season, p: Player, a: Attribute | 'overall'): [number, number] {
+  const v = Math.round(a === 'overall' ? overall(p) : p.ratings[a]);
+  if (clubOf(s, p.id)?.id === s.club) return [v, v];
+  const width = Math.round((a === 'overall' ? 12 : 18) * (1 - (s.economy.knowledge[p.id] ?? 0)));
+  let h = 0; for (const ch of p.id + a) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const lo = Math.max(1, v - (h % (width + 1)));
+  return [lo, Math.min(100, lo + width)];
+}
+
+export const money = (k: number) => (Math.abs(k) >= 1000 ? `€${(k / 1000).toFixed(2)}M` : `€${Math.round(k)}k`);

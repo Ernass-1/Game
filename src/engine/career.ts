@@ -1,0 +1,250 @@
+import namePools from '../data/names.json' with { type: 'json' };
+import { Rng } from './rng.ts';
+import { defaultLineup, type Lineup } from './match.ts';
+import { makeSchedule, standings, type Season, type Stage } from './season.ts';
+import * as M from './market.ts';
+import { ATTRIBUTES, type Attribute, type Club, type Player, type Position } from './types.ts';
+
+export type Focus = 'balanced'|'shooting'|'playmaking'|'defense'|'rebounding'|'physical';
+export const FOCUS: Record<Focus, Attribute[]> = {
+  balanced: [], shooting: ['midRange','threePoint','freeThrow','layup'], playmaking: ['passing','handling','vision','offIQ'],
+  defense: ['perimeterD','interiorD','steal','block','defIQ'], rebounding: ['offReb','defReb','strength'], physical: ['speed','strength','jumping','stamina'],
+};
+export interface Injury { rounds: number; name: string; knock: boolean; playHurt?: boolean }
+export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string }
+export interface Career {
+  year: number; injuries: Record<string, Injury>; training: Focus; plans: Record<string, Focus>;
+  history: Honour[]; totals: Record<string, { name: string; seasons: number; games: number; pts: number }>;
+  hall: { name: string; games: number; pts: number }[];
+  best?: { name: string; pts: number; year: number };
+  reputation: number; baseline: Record<string, number>;
+  report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+}
+
+const squadLevel = (c: Club) => { const top = c.players.map(M.overall).sort((a, b) => b - a).slice(0, 10); return top.reduce((a, b) => a + b, 0) / top.length; };
+const clamp = (v: number) => Math.max(20, Math.min(99, Math.round(v)));
+
+export function startCareer(s: Season): Career {
+  return { year: 2026, injuries: {}, training: 'balanced', plans: {}, history: [], totals: {}, hall: [], reputation: 40,
+    baseline: Object.fromEntries(s.world.clubs.map(c => [c.id, c.strength - squadLevel(c)])), report: [], offers: [], refused: [], developedHalf: false };
+}
+
+/** The players who can take part, and the lineup to use. Injuries never overwrite the user's saved lineup. */
+export function matchSquad(s: Season, club: Club): { club: Club; lineup?: Lineup } {
+  const inj = s.career.injuries;
+  let players = club.players.filter(p => !inj[p.id] || (inj[p.id].knock && inj[p.id].playHurt && club.id === s.club));
+  if (players.length < 5) players = club.players;
+  players = players.map(p => (inj[p.id] ? { ...p, ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(p.ratings[a] - 7)])) as Player['ratings'] } : p));
+  const view = { ...club, players };
+  if (club.id !== s.club) return { club: view };
+  const ids = new Set(players.map(p => p.id));
+  const starters = s.lineup.starters.filter(id => ids.has(id));
+  const minutes: Record<string, number> = {};
+  let missing = 0;
+  for (const [id, m] of Object.entries(s.lineup.minutes)) if (ids.has(id)) minutes[id] = m; else missing += m;
+  const bench = [...players].sort((a, b) => M.overall(b) - M.overall(a));
+  for (const p of bench) if (starters.length < 5 && !starters.includes(p.id)) starters.push(p.id);
+  for (const p of bench) {
+    if (missing <= 0) break;
+    const add = Math.min(missing, Math.max(0, 30 - (minutes[p.id] ?? 0)), 14);
+    minutes[p.id] = (minutes[p.id] ?? 0) + add; missing -= add;
+  }
+  return { club: view, lineup: { starters, minutes } };
+}
+
+const INJURIES: [number, number, number, string][] = [ // weight, min rounds, max rounds, name
+  [45, 1, 1, 'Knock'], [35, 2, 4, 'Muscle strain'], [15, 5, 10, 'Sprained knee'], [5, 20, 38, 'Torn ligament'],
+];
+
+export function injuriesAfterRound(s: Season, stage: Stage) {
+  const played = injuriesAfterRound.played.splice(0), inj = s.career.injuries;
+  const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round) >>> 0);
+  const hurtBefore = new Set(Object.keys(inj).filter(id => inj[id].playHurt));
+  for (const [id, i] of Object.entries(inj)) if (--i.rounds <= 0 && !hurtBefore.has(id)) delete inj[id];
+  for (const { id, minutes } of played) {
+    const p = M.findPlayer(s, id);
+    if (!p || (inj[id] && !hurtBefore.has(id))) continue;
+    const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / 22) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1);
+    if (rng.chance(risk)) {
+      const [, lo, hi, name] = rng.weighted(INJURIES, x => (hurtBefore.has(id) && x[0] === 45 ? 0 : x[0]));
+      inj[id] = { rounds: rng.int(lo, hi), name, knock: name === 'Knock' };
+      if (M.clubOf(s, id)?.id === s.club) s.economy.news.unshift(`${p.name} is injured: ${name.toLowerCase()}, ${inj[id].rounds} round(s)`);
+    } else if (hurtBefore.has(id) && inj[id].rounds <= 0) delete inj[id];
+  }
+  s.economy.news.length = Math.min(s.economy.news.length, 15);
+  if (stage === 'regular' && !s.career.developedHalf && (s.round === 20 || s.stage !== 'regular')) { develop(s, 0.4, rng); s.career.developedHalf = true; }
+}
+injuriesAfterRound.played = [] as { id: string; minutes: number }[];
+
+const PHYSICAL: Attribute[] = ['speed','jumping','stamina','strength','dunk'];
+
+/** Young players grow toward potential, veterans decline. `share` is the part of a year that passed. */
+export function develop(s: Season, share: number, rng: Rng) {
+  const mine: { name: string; change: number }[] = [];
+  const all = [...s.world.clubs.flatMap(c => c.players.map(p => ({ p, c: c as Club | undefined }))), ...s.world.freeAgents.map(p => ({ p, c: undefined }))];
+  for (const { p, c } of all) {
+    const before = M.overall(p), t = s.stats[p.id];
+    const minutes = t && t.g ? t.sec / 60 / Math.max(t.g, 10) : c ? 4 : 2;
+    const effort = (p.ratings.workRate - 65) / 100 + Math.min(minutes, 28) / 28 - 0.5 + (c ? (c.strength - 72) / 60 : -0.2);
+    const own = c?.id === s.club;
+    const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
+    const room = p.hidden.potential - before;
+    const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
+    const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) : 0;
+    const decline = p.age >= 31 ? (p.age - 30) * 0.8 : 0;
+    for (const a of ATTRIBUTES) {
+      const weight = focus.length === 0 ? 1 : focus.includes(a) ? 2 : 0.75;
+      const loss = decline * (PHYSICAL.includes(a) ? 2 : 0.55);
+      const delta = (growth * weight - loss) * share + rng.normal(0, 0.8 * Math.sqrt(share));
+      // Round up or down at random so that small gains are not lost.
+      p.ratings[a] = clamp(Math.floor(p.ratings[a] + delta + rng.next()));
+    }
+    if (own) mine.push({ name: p.name, change: Math.round(M.overall(p) - before) });
+  }
+  for (const c of s.world.clubs) c.strength = Math.round(squadLevel(c) + s.career.baseline[c.id]);
+  const notable = mine.filter(x => x.change !== 0).sort((a, b) => b.change - a.change);
+  if (share < 0.5 && notable.length) s.economy.news.unshift(`Midseason training: ${notable[0].name} ${notable[0].change > 0 ? '+' : ''}${notable[0].change} overall`);
+  return notable;
+}
+
+function youth(s: Season, rng: Rng, n: number, pos: Position): Player {
+  const pools = Object.values(namePools as unknown as Record<string, [string[], string[]]>);
+  const taken = new Set([...s.world.clubs.flatMap(c => c.players), ...s.world.freeAgents].map(p => p.name));
+  let name = '';
+  do { const pool = rng.pick(pools); name = `${rng.pick(pool[0])} ${rng.pick(pool[1])}`; } while (taken.has(name) && rng.chance(0.98));
+  const big = pos === 'C' || pos === 'PF', guard = pos === 'PG' || pos === 'SG';
+  const level = rng.normal(55, 5);
+  const fit = (a: Attribute) => (big && ['offReb','defReb','block','interiorD','post','strength','dunk'].includes(a) ? 9 : 0)
+    + (big && ['handling','passing','vision','threePoint','speed'].includes(a) ? -11 : 0)
+    + (guard && ['handling','passing','vision','threePoint','speed'].includes(a) ? 8 : 0)
+    + (guard && ['offReb','defReb','block','interiorD','post'].includes(a) ? -12 : 0);
+  return {
+    id: `y${s.career.year}-${n}`, name, age: rng.int(18, 20), pos, height: big ? rng.int(203, 216) : guard ? rng.int(183, 198) : rng.int(196, 205),
+    ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(level + fit(a) + rng.normal(0, 6))])) as Player['ratings'],
+    hidden: { potential: clamp(rng.normal(75, 8)), consistency: clamp(rng.normal(58, 12)), injuryProneness: clamp(rng.normal(40, 15)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
+    tendencies: { three: clamp(rng.normal(big ? 30 : 65, 10)), drive: clamp(rng.normal(55, 12)), post: clamp(rng.normal(big ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 80 : 45, 10)) },
+  };
+}
+
+/** Closes a finished season (or a sacking) and opens the summer. */
+export function startOffseason(s: Season) {
+  if (s.stage !== 'done' && !s.economy.fired) return;
+  const k = s.career, e = s.economy, rng = new Rng((s.seed + k.year * 65537) >>> 0);
+  const table = standings(s), place = table.findIndex(r => r.id === s.club) + 1, me = table[place - 1];
+  const info = new Map(s.world.clubs.flatMap(c => c.players.map(p => [p.id, { p, c }] as const)));
+  const wins = new Map(table.map(r => [r.id, r.w]));
+  const eligible = Object.entries(s.stats).filter(([id, t]) => info.has(id) && t.g >= 15);
+  const best = (f: (id: string) => number, ids = eligible) => { const top = [...ids].sort((a, b) => f(b[0]) - f(a[0]))[0]; return top ? `${info.get(top[0])!.p.name} (${info.get(top[0])!.c.short})` : '—'; };
+  const per = (id: string) => { const t = s.stats[id]; return (t.pts + t.reb * 0.8 + t.ast * 1.2 + (t.stl + t.blk) * 1.5) / t.g; };
+  k.history.unshift({ year: k.year, champion: s.champion ?? '', club: s.club, wins: me.w, losses: me.l, place,
+    mvp: best(id => per(id) + (wins.get(info.get(id)!.c.id) ?? 0) * 0.25), scorer: best(id => s.stats[id].pts / s.stats[id].g),
+    young: best(per, eligible.filter(([id]) => info.get(id)!.p.age <= 22)) });
+
+  for (const p of M.roster(s)) {
+    const t = s.stats[p.id]; if (!t) continue;
+    const c = (k.totals[p.id] ??= { name: p.name, seasons: 0, games: 0, pts: 0 });
+    c.seasons++; c.games += t.g; c.pts += t.pts;
+  }
+
+  const met = place <= e.goal || s.champion === s.club || (e.goal === 1 && place <= 4);
+  k.reputation = clamp(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (s.champion === s.club ? 20 : 0)));
+  k.report = [`${me.w}-${me.l}, place ${place}. Board goal (${M.GOALS[e.goal].toLowerCase()}): ${met ? 'met' : 'missed'}.`];
+  s.stage = 'offseason'; s.round = 1;
+
+  const growth = develop(s, k.developedHalf ? 0.6 : 1, rng);
+  if (growth.length) k.report.push(`Training: ${growth.slice(0, 3).map(x => `${x.name} ${x.change > 0 ? '+' : ''}${x.change}`).join(', ')}; biggest drop ${growth.at(-1)!.name} ${growth.at(-1)!.change}.`);
+
+  // Age everyone, then let veterans retire.
+  for (const p of [...s.world.clubs.flatMap(c => c.players), ...s.world.freeAgents]) {
+    p.age++;
+    const free = !M.clubOf(s, p.id);
+    const retire = p.age >= 39 || (p.age >= 33 && rng.chance((p.age - 32) * 0.13 + (free ? 0.25 : 0))) || (free && p.age >= 26 && M.overall(p) < 54);
+    if (!retire) continue;
+    const own = M.clubOf(s, p.id)?.id === s.club;
+    if (own) k.report.push(`${p.name} has retired.`);
+    const c = k.totals[p.id];
+    if (c && c.pts >= 800) k.hall.push({ name: c.name, games: c.games, pts: c.pts });
+    delete k.totals[p.id]; delete e.contracts[p.id]; delete k.plans[p.id];
+    for (const club of s.world.clubs) club.players = club.players.filter(x => x.id !== p.id);
+    s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== p.id);
+  }
+
+  // New generation, and trim the weakest unsigned players so the pool stays a manageable size.
+  const positions: Position[] = ['PG','SG','SF','PF','C'];
+  for (let i = 0; i < 30; i++) s.world.freeAgents.push(youth(s, rng, i, positions[i % 5]));
+  s.world.freeAgents.sort((a, b) => M.overall(b) + Math.max(0, 24 - b.age) * 3 - M.overall(a) - Math.max(0, 24 - a.age) * 3);
+  s.world.freeAgents.length = Math.min(s.world.freeAgents.length, 80);
+
+  // Contracts run down.
+  k.injuries = {}; k.refused = [];
+  for (const c of s.world.clubs) for (const p of [...c.players]) {
+    const con = e.contracts[p.id];
+    if (--con.years > 0) continue;
+    if (c.id === s.club) {
+      if (p.hidden.loyalty + rng.int(0, 60) < p.hidden.ambition) k.refused.push(p.id);
+    } else if (rng.chance(0.72) && p.age < 35) { con.salary = M.value(p); con.years = rng.int(1, 3); }
+    else M.move(s, p.id, undefined);
+  }
+
+  const factor = place <= 4 ? 1.08 : place <= 10 ? 1.03 : place <= 16 ? 0.98 : 0.93;
+  const market = M.roster(s).reduce((t, p) => t + M.value(p), 0);
+  e.salaryBudget = Math.round(Math.max(market * 1.02, Math.min(e.salaryBudget * factor + Math.max(0, e.cash) * 0.15, Math.max(market * 1.3, e.salaryBudget * factor))) / 10) * 10;
+  if (e.cash < 0) { e.salaryBudget = Math.round(e.salaryBudget * 0.92 / 10) * 10; e.cash = 0; k.report.push('The owner covered your losses and cut the budget.'); }
+  // The owner does not let cash pile up forever.
+  if (e.cash > e.salaryBudget * 0.6) { const taken = Math.round(e.cash - e.salaryBudget * 0.6); e.cash -= taken; k.report.push(`The owner took ${M.money(taken)} of spare cash out of the club.`); }
+  k.report.push(`New salary budget: ${M.money(e.salaryBudget)}.`);
+
+  M.fixLineup(s);
+  const strength = s.world.clubs.find(c => c.id === s.club)!.strength;
+  k.offers = s.world.clubs.filter(c => c.id !== s.club && (e.fired ? c.strength <= strength : c.strength > strength && c.strength <= 58 + k.reputation * 0.3))
+    .sort((a, b) => (e.fired ? b.strength - a.strength : a.strength - b.strength)).slice(0, 3).map(c => c.id);
+  if (e.fired && !k.offers.length) k.offers = [...s.world.clubs].filter(c => c.id !== s.club).sort((a, b) => a.strength - b.strength).slice(0, 2).map(c => c.id);
+}
+
+export function takeJob(s: Season, clubId: string) {
+  if (s.stage !== 'offseason' || !s.career.offers.includes(clubId)) return;
+  // The old club looks after its own expiring contracts.
+  for (const p of M.roster(s)) if (s.economy.contracts[p.id].years <= 0) s.economy.contracts[p.id] = { salary: M.value(p), years: 1 };
+  s.club = clubId;
+  const e = s.economy, wages = M.payroll(s);
+  for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
+  Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], scouting: [], knowledge: {}, confidence: 60, fired: false });
+  s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
+}
+
+/** Ends the summer: unsigned players leave, squads are filled and a new schedule is drawn. */
+export function startNextSeason(s: Season): boolean {
+  if (s.stage !== 'offseason' || s.economy.fired) return false;
+  const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
+  for (const p of [...M.roster(s)]) if (e.contracts[p.id].years <= 0) M.move(s, p.id, undefined);
+  const order = [...s.world.clubs].sort((a, b) => b.strength - a.strength);
+  for (let want = 1; want <= 12; want++) for (const c of order) {
+    const mine = c.id === s.club;
+    if (c.players.length >= want) continue;
+    const count = (pos: Position) => c.players.filter(p => p.pos === pos).length;
+    // Fill the thinnest position; stronger clubs get the better players. Your club only gets cheap cover.
+    // Your club gets the best player it can afford for each open place.
+    const room = (e.salaryBudget - M.payroll(s)) / Math.max(1, 12 - c.players.length);
+    const rank = (a: Player, b: Player) => count(a.pos) - count(b.pos) || M.overall(b) - M.overall(a);
+    let pool = [...s.world.freeAgents].sort(rank);
+    if (mine) {
+      const affordable = pool.filter(p => M.value(p) <= room);
+      // Over budget: only add what is needed to field a squad, as cheaply as possible.
+      pool = affordable.length ? affordable : c.players.length < M.MIN_ROSTER ? pool.sort((a, b) => M.value(a) - M.value(b)) : [];
+    }
+    const pick = pool[mine ? 0 : Math.min(pool.length - 1, rng.int(0, 2))];
+    if (!pick) continue;
+    M.move(s, pick.id, c.id, { salary: M.value(pick), years: rng.int(1, 2) });
+    if (mine) k.report.push(`${pick.name} was signed to complete your squad.`);
+  }
+  for (const c of s.world.clubs) c.strength = Math.round(squadLevel(c) + k.baseline[c.id]);
+  M.fixLineup(s);
+  k.year++; k.offers = []; k.developedHalf = false;
+  s.stats = {}; s.seeds = []; s.champion = undefined; s.stage = 'regular'; s.round = 1;
+  s.games = makeSchedule(s.world.clubs.map(c => c.id), (s.seed + k.year) >>> 0);
+  const rank = order.findIndex(c => c.id === s.club) + 1;
+  e.goal = rank <= 2 ? 1 : rank <= 6 ? 6 : rank <= 12 ? 10 : 17;
+  e.confidence = Math.max(45, Math.min(80, e.confidence));
+  e.news = [`The ${k.year}-${(k.year + 1) % 100} season is about to start.`];
+  return true;
+}
