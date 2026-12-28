@@ -5,6 +5,7 @@ import { standings, ROUNDS, type Season, type Game, type Stage, type Slot } from
 import { inEL, inLKL, primary, ltStandings, LT_ROUNDS } from './domestic.ts';
 import { staff, staffCost, edge, type StaffRole, type StaffMember } from './staff.ts';
 import { morale, forget } from './morale.ts';
+import { academyCost } from './academy.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
 
 // All money is in thousands of euros.
@@ -79,6 +80,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
     book(s, 'Salaries', -payroll(s) / (lt ? LT_ROUNDS : ROUNDS));
     book(s, 'Staff, travel and arena', -size * 0.0082);
     book(s, 'Coaching staff', -staffCost(s) / (lt ? LT_ROUNDS : ROUNDS));
+    if (s.career.academyLevel) book(s, 'Youth academy', -academyCost(s) / (lt ? LT_ROUNDS : ROUNDS));
   }
   for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25 * (1 + edge(s, 'scout') * 2));
   e.scouting = e.scouting.filter(id => e.knowledge[id] < 1 && clubOf(s, id)?.id !== s.club);

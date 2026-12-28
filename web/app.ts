@@ -1,4 +1,5 @@
 import * as D from '../src/engine/deals.ts';
+import * as A from '../src/engine/academy.ts';
 import { yourAwards } from '../src/engine/records.ts';
 import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, leader, EXPECTED } from '../src/engine/morale.ts';
 import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
@@ -182,11 +183,23 @@ function playerStats(s: Season, p: Player) {
     + (awards.length ? `<h2>Awards</h2>` + scroll([...awards].reverse().map(a => `<tr><th>${esc(a)}</th></tr>`).join('')) : '');
 }
 
+function youthView(s: Season) {
+  const list = [...A.academy(s)].sort((a, b) => overall(b) - overall(a)), at = s.career.academyLevel ?? 0;
+  return (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '')
+    + `<div class="card"><label>Academy investment<select id="academy">${A.LEVELS.map((l, i) => `<option value="${i}"${i === at ? ' selected' : ''}>${l.name}: ${l.intake} new players a summer, ${l.cost ? `${M.money(Math.round(s.economy.salaryBudget * l.cost / 10) * 10)} a season` : 'free'}</option>`).join('')}</select></label>`
+    + `<p><small>More money and a better youth coach bring more promising players. At ${A.LAST_AGE} a player must be promoted or he leaves when the season starts.</small></p></div>`
+    + (list.length ? list.map(p => `<div class="card"><div class="row"><b>${esc(p.name)} <small>${p.pos}, age ${p.age}</small></b>${chip(overall(p))}</div>`
+      + `<div class="row"><small>Potential <span class="warn">${'★'.repeat(A.stars(p))}</span>${'☆'.repeat(5 - A.stars(p))}</small>${p.age >= A.LAST_AGE ? '<small class="warn">Last chance</small>' : ''}</div>`
+      + `<details><summary>Ratings</summary><div class="groups">${Object.entries(GROUPS).map(([title, group]) => `<div class="card"><h3>${title}</h3>${group.map(a => `<div class="rating"><span>${words(a)}</span>${chip(p.ratings[a])}</div>`).join('')}</div>`).join('')}</div></details>`
+      + `<div class="pair"><button data-promote="${p.id}">Promote · ${M.money(A.promotionSalary(p))}</button><button class="ghost" data-drop="${p.id}">Let him go</button></div></div>`).join('') : '<p>The academy is empty until next summer.</p>');
+}
+
 function team(s: Season) {
   const c = s.world.clubs.find(x => x.id === s.club)!, total = Object.values(s.lineup.minutes).reduce((a, b) => a + b, 0);
   const players = [...c.players].sort((a, b) => Number(s.lineup.starters.includes(b.id)) - Number(s.lineup.starters.includes(a.id)) || overall(b) - overall(a));
-  const away = D.loanedOut(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings']);
-  const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings']]);
+  const away = D.loanedOut(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', 'academy']);
+  const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ['academy', 'Youth']]);
+  if (view === 'academy') return top + youthView(s);
   if (view === 'tactics') return top + `<div class="card"><h2>Game plan</h2><div class="grid trio">`
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
@@ -433,7 +446,7 @@ function render() {
 let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick } = b.dataset;
+  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop } = b.dataset;
   if (b.dataset.more) { more = !more; render(); return; }
   if (to || who || act === 'next' || act === 'offseason') window.scrollTo(0, 0);
   if (to) more = false;
@@ -443,6 +456,11 @@ app.addEventListener('click', e => {
     const [first, second] = (chat ?? staffPick)!.split(':');
     flash = (chat ? talk(season, second, first as 'promise' | 'explain') : hire(season, first as StaffRole, second)).text;
     save(); render(); return;
+  }
+  if (season && up) { flash = A.promote(season, up).text; save(); render(); return; }
+  if (season && drop) {
+    if (b.textContent !== 'Tap again') { b.textContent = 'Tap again'; return; }
+    A.release(season, drop); flash = ''; save(); render(); return;
   }
   if (month) { calMonth = (calMonth ?? 0) + Number(month); render(); return; }
   if (to) calMonth = undefined;
@@ -538,6 +556,7 @@ app.addEventListener('change', e => {
   const { tactic, start, min } = el.dataset;
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && open) { if (el.value) season.career.plans[open] = el.value as C.Focus; else delete season.career.plans[open]; save(); return; }
+  if (el.id === 'academy') { A.setLevel(season, Number(el.value)); save(); render(); return; }
   if (el.id === 'from') { from = el.value; render(); return; }
   if (el.id === 'role') { offerRole = el.value as M.Role; flash = ''; render(); return; }
   if (tactic) (season.tactics as unknown as Record<string, string>)[tactic] = el.value;

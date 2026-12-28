@@ -6,6 +6,7 @@ import { makeSchedule, standings, finished, type Season, type Stage, type Slot }
 import { inEL, primary, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
 import { edge, staff } from './staff.ts';
+import { academySummer, academyDeadline } from './academy.ts';
 import { seasonAwards, recordSeason, type SeasonLine, type Records } from './records.ts';
 import { morale, moraleBoost, summerMorale, type Promise_ } from './morale.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player, type Position } from './types.ts';
@@ -25,6 +26,7 @@ export interface Career {
   reputation: number; baseline: Record<string, number>;
   /** Dressing room. All missing in careers started before morale was added. */
   morale?: Record<string, number>; recent?: Record<string, number>; promises?: Record<string, Promise_>; talked?: Record<string, number>;
+  /** Your youth players, and how much the club spends on them (0-2). */ academy?: Player[]; academyLevel?: number;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
 }
@@ -127,21 +129,21 @@ export function develop(s: Season, share: number, rng: Rng) {
   return notable;
 }
 
-function youth(s: Season, rng: Rng, n: number, pos: Position): Player {
+export function youth(s: Season, rng: Rng, n: number, pos: Position, o: { level?: number; potential?: number; age?: [number, number]; id?: string } = {}): Player {
   const pools = Object.values(namePools as unknown as Record<string, [string[], string[]]>);
-  const taken = new Set([...s.world.clubs.flatMap(c => c.players), ...s.world.freeAgents].map(p => p.name));
+  const taken = new Set([...s.world.clubs.flatMap(c => c.players), ...s.world.freeAgents, ...(s.career.academy ?? [])].map(p => p.name));
   let name = '';
   do { const pool = rng.pick(pools); name = `${rng.pick(pool[0])} ${rng.pick(pool[1])}`; } while (taken.has(name) && rng.chance(0.98));
   const big = pos === 'C' || pos === 'PF', guard = pos === 'PG' || pos === 'SG';
-  const level = rng.normal(55, 5);
+  const level = rng.normal(o.level ?? 55, 5);
   const fit = (a: Attribute) => (big && ['offReb','defReb','block','interiorD','post','strength','dunk'].includes(a) ? 9 : 0)
     + (big && ['handling','passing','vision','threePoint','speed'].includes(a) ? -11 : 0)
     + (guard && ['handling','passing','vision','threePoint','speed'].includes(a) ? 8 : 0)
     + (guard && ['offReb','defReb','block','interiorD','post'].includes(a) ? -12 : 0);
   return {
-    id: `y${s.career.year}-${n}`, name, age: rng.int(18, 20), pos, height: big ? rng.int(203, 216) : guard ? rng.int(183, 198) : rng.int(196, 205),
+    id: o.id ?? `y${s.career.year}-${n}`, name, age: rng.int(...(o.age ?? [18, 20])), pos, height: big ? rng.int(203, 216) : guard ? rng.int(183, 198) : rng.int(196, 205),
     ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(level + fit(a) + rng.normal(0, 6))])) as Player['ratings'],
-    hidden: { potential: clamp(rng.normal(75, 8)), consistency: clamp(rng.normal(58, 12)), injuryProneness: clamp(rng.normal(40, 15)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
+    hidden: { potential: clamp(rng.normal(o.potential ?? 75, 8)), consistency: clamp(rng.normal(58, 12)), injuryProneness: clamp(rng.normal(40, 15)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
     tendencies: { three: clamp(rng.normal(big ? 30 : 65, 10)), drive: clamp(rng.normal(55, 12)), post: clamp(rng.normal(big ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 80 : 45, 10)) },
   };
 }
@@ -211,6 +213,7 @@ export function startOffseason(s: Season) {
   }
 
   summerMorale(s);
+  academySummer(s, rng);
   const level = lt ? place * 2 : place; // a ten-team table, on the same scale as twenty
   const factor = level <= 4 ? 1.08 : level <= 10 ? 1.03 : level <= 16 ? 0.98 : 0.93;
   const market = M.roster(s).reduce((t, p) => t + M.value(p), 0);
@@ -237,7 +240,7 @@ export function takeJob(s: Season, clubId: string) {
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
-  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {} });
+  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined });
   s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 
@@ -246,6 +249,7 @@ export function startNextSeason(s: Season): boolean {
   if (s.stage !== 'offseason' || s.economy.fired) return false;
   const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
   for (const p of [...M.roster(s)]) if (e.contracts[p.id].years <= 0) M.move(s, p.id, undefined);
+  academyDeadline(s);
   const order = [...s.world.clubs].sort((a, b) => b.strength - a.strength);
   for (let want = 1; want <= 12; want++) for (const c of order) {
     const mine = c.id === s.club;
