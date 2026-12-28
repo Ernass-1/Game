@@ -6,6 +6,7 @@ import { inEL, primary, startDomestic, domesticPending, progressDomestic, type L
 import type { Role } from './roles.ts';
 import { moraleAfterGame } from './morale.ts';
 import { recordGame } from './records.ts';
+import { pressAfterGame } from './press.ts';
 import { startCareer, matchSquad, injuriesAfterRound, type Career } from './career.ts';
 
 export type Stage = 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'|'offseason';
@@ -200,7 +201,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
     }
   }
   delete s.live;
-  if (mine) { moraleAfterGame(s, mine); recordGame(s, mine); }
+  if (mine) { moraleAfterGame(s, mine); recordGame(s, mine); pressAfterGame(s, mine); }
   if (slot === 'el') progress(s); else progressDomestic(s, slot);
   if (slot === primary(s)) afterRound(s, stage, played);
   else afterSecondary(s, slot, played);

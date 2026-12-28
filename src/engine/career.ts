@@ -6,6 +6,7 @@ import { makeSchedule, standings, finished, type Season, type Stage, type Slot }
 import { inEL, primary, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
 import { edge, staff } from './staff.ts';
+import type { Press } from './press.ts';
 import { academySummer, academyDeadline } from './academy.ts';
 import { seasonAwards, recordSeason, type SeasonLine, type Records } from './records.ts';
 import { morale, moraleBoost, summerMorale, type Promise_ } from './morale.ts';
@@ -27,6 +28,7 @@ export interface Career {
   /** Dressing room. All missing in careers started before morale was added. */
   morale?: Record<string, number>; recent?: Record<string, number>; promises?: Record<string, Promise_>; talked?: Record<string, number>;
   /** Your youth players, and how much the club spends on them (0-2). */ academy?: Player[]; academyLevel?: number;
+  press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
 }
@@ -213,6 +215,7 @@ export function startOffseason(s: Season) {
   }
 
   summerMorale(s);
+  delete k.press;
   academySummer(s, rng);
   const level = lt ? place * 2 : place; // a ten-team table, on the same scale as twenty
   const factor = level <= 4 ? 1.08 : level <= 10 ? 1.03 : level <= 16 ? 0.98 : 0.93;
@@ -240,7 +243,7 @@ export function takeJob(s: Season, clubId: string) {
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
-  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined });
+  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined });
   s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 

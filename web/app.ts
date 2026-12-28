@@ -1,4 +1,5 @@
 import * as D from '../src/engine/deals.ts';
+import * as P from '../src/engine/press.ts';
 import * as A from '../src/engine/academy.ts';
 import { yourAwards } from '../src/engine/records.ts';
 import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, leader, EXPECTED } from '../src/engine/morale.ts';
@@ -112,6 +113,13 @@ function lastGame() {
     + (show === 'plays' ? `<ul>${last!.events.map(e => `<li><span>${when(e.period, e.clock)}</span><span>${esc(e.text)}</span><b>${e.score[0]}-${e.score[1]}</b></li>`).join('')}</ul>` : box(show === 'home' ? h : a));
 }
 
+function pressCard(s: Season) {
+  const q = P.question(s);
+  if (!q) return '';
+  return `<div class="card"><small>Press conference</small><h3>${esc(q.text)}</h3>`
+    + q.answers.map((a, i) => `<button class="ghost" data-press="${i}">${esc(a.text)}<br><small>${esc(a.hint)}</small></button>`).join('') + `</div>`;
+}
+
 function home(s: Season) {
   if (s.stage === 'offseason') return summer(s);
   const g = myGame(s), row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1], e = s.economy;
@@ -126,7 +134,7 @@ function home(s: Season) {
     if (inRegular(s)) html += `<button class="ghost" data-act="sim5">Simulate 5 games</button>`;
     else if (!g) html += `<button class="ghost" data-act="finish">Simulate to the end</button>`;
   }
-  html += `</div>` + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + complaints(s).slice(0, 2).map(p => `<div class="card"><h3>${pname(p)} wants to talk</h3><p>His mood is ${mood(morale(s, p.id)).toLowerCase()}: about ${Math.round(recentMinutes(s, p))} minutes a game, as a ${roleOf(s, p)} player he expects ${EXPECTED[roleOf(s, p)]}.</p>${talkButtons(s, p)}</div>`).join('') + bids(s) + friendlies(s);
+  html += `</div>` + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + pressCard(s) + complaints(s).slice(0, 2).map(p => `<div class="card"><h3>${pname(p)} wants to talk</h3><p>His mood is ${mood(morale(s, p.id)).toLowerCase()}: about ${Math.round(recentMinutes(s, p))} minutes a game, as a ${roleOf(s, p)} player he expects ${EXPECTED[roleOf(s, p)]}.</p>${talkButtons(s, p)}</div>`).join('') + bids(s) + friendlies(s);
   if (last) {
     const [h, a] = last.teams, won = (h.clubId === s.club) === (h.score > a.score);
     html += `<button class="ghost" data-sub="home:last" style="margin:0 0 10px">Last game: <b class="${won ? 'won' : 'lost'}">${won ? 'W' : 'L'}</b> ${esc(club(h.clubId).short)} ${h.score}–${a.score} ${esc(club(a.clubId).short)}</button>`;
@@ -347,6 +355,7 @@ function finances(s: Season) {
   if (view === 'ledger') return top + (e.ledger.length ? scroll(e.ledger.map(x => `<tr><th>${x.round} · ${esc(x.text)}</th><td>${x.amount > 0 ? '+' : '−'}${M.money(Math.abs(x.amount))}</td></tr>`).join('')) : '<p>No payments yet.</p>');
   if (view === 'news') return top + (e.news.length ? scroll(e.news.map(n => `<tr><th>${esc(n)}</th></tr>`).join('')) : '<p>Nothing yet.</p>');
   return top + `<h2>Board</h2><div class="card">Goal: <b>${M.GOALS[e.goal]}</b><br>Confidence: <b>${Math.round(e.confidence)}%</b> (${mood})</div>
+    <h2>Requests</h2>${flash ? `<p class="card" role="status">${esc(flash)}</p>` : ''}<div class="card">${(Object.keys(P.ASKS) as P.Ask[]).map(a => `<button class="ghost" data-ask="${a}"${s.career.asked?.[a] === s.career.year || s.stage === 'offseason' ? ' disabled' : ''}>${P.ASKS[a].label}</button><p><small>${P.ASKS[a].does}</small></p>`).join('')}</div>
     <h2>Money</h2><div class="card">Cash: <b class="${e.cash < 0 ? 'warn' : ''}">${M.money(e.cash)}</b><br>Salaries: <b>${M.money(M.payroll(s))}</b> of ${M.money(e.salaryBudget)} budget</div>`;
 }
 
@@ -446,7 +455,7 @@ function render() {
 let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop } = b.dataset;
+  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask } = b.dataset;
   if (b.dataset.more) { more = !more; render(); return; }
   if (to || who || act === 'next' || act === 'offseason') window.scrollTo(0, 0);
   if (to) more = false;
@@ -462,6 +471,8 @@ app.addEventListener('click', e => {
     if (b.textContent !== 'Tap again') { b.textContent = 'Tap again'; return; }
     A.release(season, drop); flash = ''; save(); render(); return;
   }
+  if (season && reply) { flash = P.answer(season, Number(reply)).text; save(); render(); return; }
+  if (season && ask) { flash = P.askBoard(season, ask as P.Ask).text; save(); render(); return; }
   if (month) { calMonth = (calMonth ?? 0) + Number(month); render(); return; }
   if (to) calMonth = undefined;
   if (season && (sell || keep)) { flash = D.answerBid(season, (sell || keep)!, !!sell).text; save(); render(); return; }
