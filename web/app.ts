@@ -1,4 +1,5 @@
 import * as D from '../src/engine/deals.ts';
+import { yourAwards } from '../src/engine/records.ts';
 import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, leader, EXPECTED } from '../src/engine/morale.ts';
 import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
 import data from '../src/data/database.json';
@@ -142,7 +143,8 @@ function summer(s: Season) {
   const expiring = M.roster(s).filter(p => s.economy.contracts[p.id].years <= 0);
   const staying = M.roster(s).length - expiring.length;
   let html = `<div class="card"><small>Offseason ${k.year}</small>` + (flash ? `<p role="status">${esc(flash)}</p>` : '') + k.report.map(r => `<p>${esc(r)}</p>`).join('') + `</div>` + bids(s)
-    + `<h2>Awards</h2>` + scroll([['Champion', h.champion ? club(h.champion).name : '—'], ['MVP', h.mvp], ['Top scorer', h.scorer], ['Best young player', h.young]].map(([t, v]) => `<tr><th>${t}</th><td>${esc(v)}</td></tr>`).join(''));
+    + `<h2>Awards</h2>` + scroll([['Champion', h.champion ? club(h.champion).name : '—'], ['MVP', h.mvp], ['Top scorer', h.scorer], ['Best defender', h.defender ?? '—'], ['Best young player', h.young]].map(([t, v]) => `<tr><th>${t}</th><td>${esc(v)}</td></tr>`).join(''));
+  if (h.five) html += `<h2>All-League Five</h2>` + scroll(h.five.map((n, i) => `<tr><th>${['PG','SG','SF','PF','C'][i]}</th><td>${esc(n)}</td></tr>`).join(''));
   if (k.offers.length) html += `<h2>Job offers</h2>` + k.offers.map(id => `<button class="ghost" data-job="${id}">Take the job: ${tag(id)}</button>`).join('');
   if (fired) return html + (k.offers.length ? '' : `<button data-act="restart">Start a new career</button>`);
   html += `<h2>Expiring contracts</h2><p>Tap a name to offer a new deal. Anyone unsigned leaves when the season starts.</p>`
@@ -151,11 +153,33 @@ function summer(s: Season) {
 }
 
 function history(s: Season) {
-  const k = s.career;
-  return `<h2>Coach</h2><div class="card">Reputation: <b>${k.reputation}</b> of 99` + (k.best ? `<br>Club record: <b>${k.best.pts} points</b> by ${esc(k.best.name)} (${k.best.year})` : '') + `</div>`
-    + `<h2>Seasons</h2>` + (k.history.length ? scroll(head('<th>Season</th><td>Record</td><td>Place</td><td>Champion</td>') + k.history.map(h => `<tr><th>${h.year} · ${esc(club(h.club).short)}</th><td>${h.wins}-${h.losses}</td><td>${h.place}</td><td>${h.champion ? esc(club(h.champion).short) : '—'}</td></tr>`).join('')) : '<p>Finish a season to build a history.</p>')
-    + `<h2>Club legends</h2>` + (Object.keys(k.totals).length ? scroll(head('<th>Player</th><td>Games</td><td>Points</td>') + Object.values(k.totals).sort((a, b) => b.pts - a.pts).slice(0, 10).map(t => `<tr><th>${esc(t.name)}</th><td>${t.games}</td><td>${t.pts}</td></tr>`).join('')) : '<p>No completed seasons yet.</p>')
-    + `<h2>Hall of fame</h2>` + (k.hall.length ? scroll(k.hall.map(t => `<tr><th>${esc(t.name)}</th><td>${t.games} games</td><td>${t.pts} pts</td></tr>`).join('')) : '<p>Retired greats of your clubs appear here.</p>');
+  const k = s.career, view = current('past', ['seasons', 'awards', 'records']);
+  const top = seg('past', [['seasons', 'Seasons'], ['awards', 'Awards'], ['records', 'Records']]);
+  if (view === 'awards') {
+    const own = yourAwards(s);
+    return top + (own.length ? `<h2>Your current players</h2>` + scroll(own.map(a => `<tr><th>${esc(a.name)}</th><td>${esc(a.award)}</td></tr>`).join('')) : '')
+      + (k.history.length ? k.history.map(h => `<h2>${h.year}</h2>` + scroll([['MVP', h.mvp], ['Top scorer', h.scorer], ['Best defender', h.defender ?? '—'], ['Best young', h.young], ['Five', (h.five ?? []).join(', ') || '—']]
+        .map(([t, v]) => `<tr><th>${t}</th><td style="white-space:normal">${esc(v)}</td></tr>`).join(''))).join('') : '<p>Awards are given at the end of each season.</p>');
+  }
+  if (view === 'records') {
+    const r = k.records, marks: [string, keyof NonNullable<typeof r>][] = [['Most points', 'pts'], ['Most rebounds', 'reb'], ['Most assists', 'ast'], ['Biggest win', 'margin'], ['Longest winning run', 'streak']];
+    const set = marks.flatMap(([title, key]) => { const m = r?.[key]; return typeof m === 'object' ? [`<tr><th>${title}<br><small>${esc(m.name)}, ${m.year}</small></th><td><b>${key === 'margin' ? '+' : ''}${m.value}</b></td></tr>`] : []; });
+    return top + `<h2>Your team records</h2>` + (set.length ? scroll(set.join('')) : '<p>Play a game to set the first records.</p>')
+      + `<h2>Club legends</h2>` + (Object.keys(k.totals).length ? scroll(head('<th>Player</th><td>Games</td><td>Points</td>') + Object.values(k.totals).sort((a, b) => b.pts - a.pts).slice(0, 10).map(t => `<tr><th>${esc(t.name)}</th><td>${t.games}</td><td>${t.pts}</td></tr>`).join('')) : '<p>No completed seasons yet.</p>')
+      + `<h2>Hall of fame</h2>` + (k.hall.length ? scroll(k.hall.map(t => `<tr><th>${esc(t.name)}</th><td>${t.games} games</td><td>${t.pts} pts</td></tr>`).join('')) : '<p>Retired greats of your clubs appear here.</p>');
+  }
+  return top + `<div class="card">Coach reputation: <b>${k.reputation}</b> of 99</div>`
+    + (k.history.length ? scroll(head('<th>Season</th><td>Record</td><td>Place</td><td>Champion</td>') + k.history.map(h => `<tr><th>${h.year} · ${esc(club(h.club).short)}</th><td>${h.wins}-${h.losses}</td><td>${h.place}</td><td>${h.champion ? esc(club(h.champion).short) : '—'}</td></tr>`).join('')) : '<p>Finish a season to build a history.</p>');
+}
+
+function playerStats(s: Season, p: Player) {
+  const now = allStats(s)[p.id], per = (v: number, g: number) => (v / g).toFixed(1);
+  const row = (label: string, g: number, pts: number, reb: number, ast: number) => `<tr><th>${label}</th><td>${g}</td><td>${per(pts, g)}</td><td>${per(reb, g)}</td><td>${per(ast, g)}</td></tr>`;
+  const past = [...(s.career.seasons?.[p.id] ?? [])].reverse(), awards = s.career.awards?.[p.id] ?? [];
+  // In the offseason this year's numbers are already part of the career.
+  const rows = (now?.g && s.stage !== 'offseason' ? row('This season', now.g, now.pts, now.reb, now.ast) : '') + past.map(x => row(`${x.year} · ${esc(x.club)}`, x.g, x.pts, x.reb, x.ast)).join('');
+  return (rows ? scroll(head('<th>Season</th><td>G</td><td>PTS</td><td>REB</td><td>AST</td>') + rows) : '<p>No games played yet.</p>')
+    + (awards.length ? `<h2>Awards</h2>` + scroll([...awards].reverse().map(a => `<tr><th>${esc(a)}</th></tr>`).join('')) : '');
 }
 
 function team(s: Season) {
@@ -296,8 +320,8 @@ function player(s: Season, p: Player) {
     const [lo, hi] = M.known(s, p, a);
     return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
   }).join('') + `</div>`).join('');
-  const view = current('player', ['ratings', 'contract']);
-  return intro + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Offer']]) + (view === 'ratings' ? (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+  const view = current('player', ['ratings', 'contract', 'stats']);
+  return intro + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Offer'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
 }
 
 function finances(s: Season) {

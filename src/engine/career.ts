@@ -6,6 +6,7 @@ import { makeSchedule, standings, finished, type Season, type Stage, type Slot }
 import { inEL, primary, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
 import { edge, staff } from './staff.ts';
+import { seasonAwards, recordSeason, type SeasonLine, type Records } from './records.ts';
 import { morale, moraleBoost, summerMorale, type Promise_ } from './morale.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player, type Position } from './types.ts';
 
@@ -15,7 +16,7 @@ export const FOCUS: Record<Focus, Attribute[]> = {
   defense: ['perimeterD','interiorD','steal','block','defIQ'], rebounding: ['offReb','defReb','strength'], physical: ['speed','strength','jumping','stamina'],
 };
 export interface Injury { rounds: number; name: string; knock: boolean; playHurt?: boolean }
-export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string }
+export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string; defender?: string; five?: string[] }
 export interface Career {
   year: number; injuries: Record<string, Injury>; training: Focus; plans: Record<string, Focus>;
   history: Honour[]; totals: Record<string, { name: string; seasons: number; games: number; pts: number }>;
@@ -24,6 +25,7 @@ export interface Career {
   reputation: number; baseline: Record<string, number>;
   /** Dressing room. All missing in careers started before morale was added. */
   morale?: Record<string, number>; recent?: Record<string, number>; promises?: Record<string, Promise_>; talked?: Record<string, number>;
+  seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
 }
 
@@ -148,16 +150,12 @@ function youth(s: Season, rng: Rng, n: number, pos: Position): Player {
 export function startOffseason(s: Season) {
   if (!finished(s) && !s.economy.fired) return;
   const k = s.career, e = s.economy, rng = new Rng((s.seed + k.year * 65537) >>> 0);
-  const lt = primary(s) === 'lt', stats = lt ? s.lt!.stats : s.stats, champion = lt ? s.lt!.champion : s.champion;
+  const lt = primary(s) === 'lt', champion = lt ? s.lt!.champion : s.champion;
   const table = lt ? ltStandings(s) : standings(s), place = table.findIndex(r => r.id === s.club) + 1, me = table[place - 1];
   const info = new Map(s.world.clubs.flatMap(c => c.players.map(p => [p.id, { p, c }] as const)));
-  const wins = new Map(table.map(r => [r.id, r.w]));
-  const eligible = Object.entries(stats).filter(([id, t]) => info.has(id) && t.g >= 15);
-  const best = (f: (id: string) => number, ids = eligible) => { const top = [...ids].sort((a, b) => f(b[0]) - f(a[0]))[0]; return top ? `${info.get(top[0])!.p.name} (${info.get(top[0])!.c.short})` : '—'; };
-  const per = (id: string) => { const t = stats[id]; return (t.pts + t.reb * 0.8 + t.ast * 1.2 + (t.stl + t.blk) * 1.5) / t.g; };
-  k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place,
-    mvp: best(id => per(id) + (wins.get(info.get(id)!.c.id) ?? 0) * 0.25), scorer: best(id => stats[id].pts / stats[id].g),
-    young: best(per, eligible.filter(([id]) => info.get(id)!.p.age <= 22)) });
+  const awards = seasonAwards(s);
+  k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place, ...awards });
+  recordSeason(s);
 
   for (const p of M.roster(s)) {
     const t = allStats(s)[p.id]; if (!t) continue;
@@ -187,7 +185,7 @@ export function startOffseason(s: Season) {
     if (own) k.report.push(`${p.name} has retired.`);
     const c = k.totals[p.id];
     if (c && c.pts >= 800) k.hall.push({ name: c.name, games: c.games, pts: c.pts });
-    delete k.totals[p.id]; delete e.contracts[p.id]; delete k.plans[p.id];
+    delete k.totals[p.id]; delete k.seasons?.[p.id]; delete k.awards?.[p.id]; delete e.contracts[p.id]; delete k.plans[p.id];
     for (const club of s.world.clubs) club.players = club.players.filter(x => x.id !== p.id);
     s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== p.id);
   }
