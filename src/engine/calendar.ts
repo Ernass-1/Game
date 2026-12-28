@@ -1,13 +1,10 @@
 // Puts dates on the season's matchdays.
-import { ROUNDS, type Season, type Game, type Slot } from './season.ts';
+import { ROUNDS, slotOrder as order, type Season, type Game, type Slot } from './season.ts';
 import { primary } from './domestic.ts';
 
 const DAY = 86_400_000;
 /** Matchdays come in cycles of five days, so that a season runs from late September to May. */
 const CYCLE = 5;
-
-/** The order the competitions are played in within one cycle. */
-const order = (s: Season): Slot[] => (primary(s) === 'el' ? ['el','cup','lt'] : ['lt','el','cup']);
 
 function cycleOf(s: Season, slot: Slot, g: Game): number {
   if (g.week) return g.week;
@@ -20,7 +17,7 @@ function cycleOf(s: Season, slot: Slot, g: Game): number {
 
 /** Midnight UTC of the day a game is played. */
 export function gameDate(s: Season, slot: Slot, g: Game): number {
-  const offset = slot === 'el' ? 0 : slot === 'cup' ? 1 : primary(s) === 'el' ? 3 : -2;
+  const offset = slot === 'el' || slot === 'ec' ? 0 : slot === 'cup' ? 1 : primary(s) === 'el' ? 3 : -2;
   return Date.UTC(s.career.year, 8, 24) + ((cycleOf(s, slot, g) - 1) * CYCLE + offset) * DAY;
 }
 
@@ -28,5 +25,5 @@ export interface Fixture { date: number; slot: Slot; game: Game }
 /** Every game the club has played or is due to play, in date order. */
 export function fixtures(s: Season): Fixture[] {
   const of = (slot: Slot, games: Game[]) => games.filter(g => g.home === s.club || g.away === s.club).map(game => ({ date: gameDate(s, slot, game), slot, game }));
-  return [...of('el', s.games), ...of('lt', s.lt?.games ?? []), ...of('cup', s.cup?.games ?? [])].sort((a, b) => a.date - b.date);
+  return [...of('el', s.games), ...of('ec', s.ec?.games ?? []), ...of('lt', s.lt?.games ?? []), ...of('cup', s.cup?.games ?? [])].sort((a, b) => a.date - b.date);
 }

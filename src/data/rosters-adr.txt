@@ -1,0 +1,18 @@
+# @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
+@abud|Podgorica Blues|PDG|Podgorica|#0d47a1|69|ec
+Nikola Tanaskovich|C|204|29|69|r
+@alju|Ljubljana Dragons|LJD|Ljubljana|#2e7d32|68|ec
+Jaka Blazich|SG|193|36|70|s
+Alen Omich|C|216|34|70|r
+@aigo|Laktasi Tigers|IGO|Aleksandrovac|#b71c1c|65|
+@azad|Zadar Fishermen|ZAD|Zadar|#1565c0|64|
+Marko Ramljak|SF|203|33|65|d
+@acib|Zagreb Wolves|ZGW|Zagreb|#0277bd|61|
+@aspl|Split Yellows|SPL|Split|#fbc02d|63|
+@afmp|Belgrade Panthers|FMP|Belgrade|#c62828|63|
+@ameg|Belgrade Prospects|MGA|Belgrade|#f06292|64|
+@abor|Cacak Fighters|CCK|Čačak|#d32f2f|62|
+@ader|Derby Podgorica Youth|SCD|Podgorica|#ff7043|62|
+@aspa|Subotica Spartans|SUB|Subotica|#6d4c41|64|
+@akrk|Novo Mesto Spa|NVM|Novo Mesto|#00897b|62|
+@avie|Vienna Waltzers|VIE|Vienna|#8e24aa|62|

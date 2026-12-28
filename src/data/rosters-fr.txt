@@ -1,0 +1,32 @@
+# @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
+@fmon|Monaco Roca Team|RCA|Monaco|#c8102e|68|ec
+Mike Jamez|PG|185|36|82|s
+Matt Strazel|PG|182|24|75|s
+Jaron Blossomgame|SF|201|33|74|d
+Alpha Diallo|SF|201|29|77|d
+Danijel Theis|C|203|34|76|r
+Terry Tarpey|SF|196|32|68|d
+@fman|Le Mans Sarthe|SRT|Le Mans|#f57c00|66|ec
+Trevor Hudgens|PG|183|27|72|s
+TaDarious Lockett|SG|193|28|69
+@fbrg|Bourg Bresse Eagles|BRS|Bourg-en-Bresse|#d32f2f|68|ec
+Darion Adams|SG|191|30|73|s
+Kevin Kokila|C|207|29|70|r
+Gerald Ayayi|SG|196|25|70|d
+@fnan|Nanterre Suburbs|NTR|Nanterre|#2e7d32|65|
+Desi Rodriguez|SF|198|30|70|s
+Lucas Dussoulier|SG|196|30|66|s
+@fstr|Strasbourg Storks|STB|Strasbourg|#d50000|65|
+Marcus Keene Jr|PG|178|30|69|s
+@fcho|Cholet Red Hankies|CHO|Cholet|#b71c1c|65|
+Gerry Campbell|PG|183|27|69|p
+Nael Ayoro|SG|190|23|66|s
+@fdij|Dijon Burgundians|DIJ|Dijon|#7b1fa2|64|
+David Holstone|PG|180|40|68|p
+@flim|Limoges Limousins|LMG|Limoges|#00695c|63|
+@fcha|Chalon Saone|CHL|Chalon-sur-Saône|#c62828|64|
+@fncy|Nancy Stanislas|NCY|Nancy|#ef6c00|62|
+@fgra|Gravelines Seasiders|GRV|Gravelines|#ff7043|62|
+@fsqb|Saint-Quentin Picards|SQB|Saint-Quentin|#1565c0|62|
+@fbou|Boulazac Périgord|BZC|Boulazac|#5d4037|61|
+@froa|Roanne Loire|ROA|Roanne|#512da8|61|

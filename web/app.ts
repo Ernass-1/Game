@@ -1,3 +1,4 @@
+import { euroGroups, EC_STAGES } from '../src/engine/eurocup.ts';
 import * as D from '../src/engine/deals.ts';
 import * as P from '../src/engine/press.ts';
 import * as A from '../src/engine/academy.ts';
@@ -6,7 +7,7 @@ import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, leader,
 import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
 import data from '../src/data/database.json';
 import { newSeason, upgradeSave, liveMatch, playRound, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
-import { inEL, inLeague, primary, ltStandings, allStats, home as country } from '../src/engine/domestic.ts';
+import { inEL, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
 import { fixtures, gameDate, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
@@ -65,7 +66,8 @@ function stageName(s: Season) {
   if (s.stage === 'offseason') return 'Offseason';
   if (finished(s)) return 'Season over';
   if (s.slot === 'cup') { const g = pending(s)[0]; return `${cupName()}: ${g?.series === 'Group' ? 'qualifying group' : g?.series?.startsWith('QF') ? 'quarterfinals' : g?.series?.startsWith('SF') ? 'Final Four semifinals' : 'final'}`; }
-  if (s.slot === 'lt') return `${ltName()}: ${({ regular: `round ${s.lt!.round} of ${country(s).rounds}`, playoffs: `quarterfinals, game ${s.lt!.round}`, semis: `semifinals, game ${s.lt!.round}`, final: `final, game ${s.lt!.round}`, done: 'over' })[s.lt!.stage]}`;
+  if (s.slot === 'ec') return `EuroCup: ${s.ec!.stage === 'regular' ? `group stage, round ${s.ec!.round}` : `${EC_STAGES[s.ec!.stage as keyof typeof EC_STAGES]}, game ${s.ec!.round}`}`;
+  if (s.slot === 'lt') return `${ltName()}: ${({ regular: `round ${s.lt!.round} of ${country(s).rounds}`, playoffs: `quarterfinals, game ${s.lt!.round}`, semis: `semifinals, game ${s.lt!.round}`, final: `final, game ${s.lt!.round}`, done: 'over', playin: '' })[s.lt!.stage]}`;
   const el = { regular: `Round ${s.round} of ${ROUNDS}`, playin: 'Play-in', playoffs: `Playoffs, game ${s.round}`, semis: 'Final Four semifinals', final: 'Final', done: 'Season over', offseason: 'Offseason' }[s.stage];
   return s.lt ? `${s.world.competition}: ${el[0].toLowerCase()}${el.slice(1)}` : el;
 }
@@ -127,7 +129,7 @@ function home(s: Season) {
   if (last && current('home', ['now', 'last']) === 'last') return top + lastGame();
   let html = `<div class="card"><small>${g ? `${dayName(gameDate(s, s.slot ?? 'el', g))} · ` : ''}${stageName(s)}</small>`;
   if (e.fired) html += `<h3>The board has fired you</h3><p>Results fell too far below the goal: ${M.GOALS[e.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
-  else if (finished(s)) html += [[s.world.competition, s.champion], [ltName(), s.lt?.champion], [cupName(), s.cup?.champion]].filter(([, id]) => id).map(([n, id]) => `<div class="row"><span>${esc(n!)} champions</span><b>${tag(id!)}</b></div>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
+  else if (finished(s)) html += [[s.world.competition, s.champion], [ltName(), s.lt?.champion], [cupName(), s.cup?.champion], ['EuroCup', s.ec?.champion]].filter(([, id]) => id).map(([n, id]) => `<div class="row"><span>${esc(n!)} champions</span><b>${tag(id!)}</b></div>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
   else {
     html += g ? `<div class="match"><div>${badge(g.home)}<b>${esc(club(g.home).name)}</b></div><em>vs</em><div>${badge(g.away)}<b>${esc(club(g.away).name)}</b></div></div><div class="pair"><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Instant result</button></div>`
       : `<h3>No game for you this round</h3><button data-act="play">Continue</button>`;
@@ -224,15 +226,35 @@ function team(s: Season) {
     + `<button class="ghost" data-act="auto">Reset to coach's pick</button>`;
 }
 
+function euro(s: Season) {
+  const groups = euroGroups(s), mine = (id: string) => (id === s.club ? 'me' : '');
+  // Your group first.
+  groups.sort((a, b) => Number(b.rows.some(r => r.id === s.club)) - Number(a.rows.some(r => r.id === s.club)));
+  const ties = s.ec!.games.filter(g => g.stage !== 'regular');
+  const series = [...new Set(ties.map(g => g.series!))].reverse();
+  const knockout = series.length ? '<h2>Knockout</h2>' + scroll(series.map(key => {
+    const games = ties.filter(g => g.series === key), [a, b] = [games[0].home, games[0].away];
+    const wins = (id: string) => games.filter(g => g.hs !== undefined && (g.hs > g.as! ? g.home : g.away) === id).length;
+    return `<tr class="${mine(a) || mine(b)}"><th>${esc(club(a).short)} – ${esc(club(b).short)} <small>${EC_STAGES[games[0].stage as keyof typeof EC_STAGES]}</small></th><td>${wins(a)}-${wins(b)}</td></tr>`;
+  }).join('')) : '';
+  return knockout + groups.map(g => `<h2>EuroCup group ${g.name}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + g.rows.map((r, i) =>
+    `<tr class="${i < 4 ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
+}
+
 function table(s: Season) {
   const league = (title: string, note: string, rows: ReturnType<typeof standings>, po: number, pi: number) => `<h2>${esc(title)}</h2><p>${note}</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + rows.map((r, i) =>
     `<tr class="${i < po ? 'po' : i < pi ? 'pi' : ''}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
   const el = league(s.lt ? s.world.competition : 'Standings', 'Places 1–6 go to the playoffs, 7–10 to the play-in.', standings(s), 6, 10);
   if (!s.lt) return el;
   const order: [string, string][] = primary(s) === 'lt' ? [['lt', country(s).label], ['el', 'Continental'], ['cup', 'Cup']] : [['el', 'Continental'], ['lt', country(s).label], ['cup', 'Cup']];
+  if (s.ec) {
+    // Your own competitions come first.
+    if (s.world.clubs.find(c => c.id === s.club)!.ec) order.splice(1, 0, ['ec', 'EuroCup']);
+    else order.push(['ec', 'EuroCup']);
+  }
   const view = current('table', order.map(o => o[0]));
-  const body = view === 'el' ? el : view === 'lt' ? league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
-    : `<h2>${cupName()}</h2>` + (s.cup!.games.length ? '' : '<p>The best eight after round 17 of the league play for the cup.</p>') + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
+  const body = view === 'el' ? el : view === 'ec' ? euro(s) : view === 'lt' ? league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
+    : `<h2>${cupName()}</h2>` + (s.cup!.games.length ? '' : '<p>The best eight after round ${cupAfter(s)} of the league play for the cup.</p>') + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
   return seg('table', order) + body;
 }
 
@@ -241,7 +263,7 @@ const dayName = (t: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short
 const monthOf = (t: number) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth();
 let calMonth: number | undefined;
 
-function compName(s: Season, f: Fixture) { return f.slot === 'el' ? (s.lt ? s.world.competition : 'League') : f.slot === 'lt' ? ltName() : cupName(); }
+function compName(s: Season, f: Fixture) { return f.slot === 'el' ? (s.lt ? s.world.competition : 'League') : f.slot === 'lt' ? ltName() : f.slot === 'ec' ? 'EuroCup' : cupName(); }
 
 function games(s: Season) {
   const all = fixtures(s), next = all.find(f => f.game.hs === undefined);
@@ -266,7 +288,7 @@ function games(s: Season) {
   const views: [string, string][] = [['month', 'Month'], ['list', 'List'], ...(post.length ? [['post', 'Postseason'] as [string, string]] : [])];
   const view = current('cal', views.map(v => v[0]));
   const bar = `<div class="monthbar"><button class="ghost" data-month="-1" aria-label="Previous month"${month <= first ? ' disabled' : ''}>‹</button><h2>${dayName(start, { month: 'long', year: 'numeric' })}</h2><button class="ghost" data-month="1" aria-label="Next month"${month >= end ? ' disabled' : ''}>›</button></div>`;
-  const legend = `<p class="legend"><span class="el"></span>${esc(s.lt ? s.world.competition : 'League')}${s.lt ? `<span class="lt"></span>${ltName()}<span class="cup"></span>${cupName()}` : ''}</p>`;
+  const legend = `<p class="legend"><span class="el"></span>${esc(s.lt ? s.world.competition : 'League')}${s.lt ? `<span class="lt"></span>${ltName()}<span class="cup"></span>${cupName()}` : ''}${s.ec ? '<span class="ec"></span>EuroCup' : ''}</p>`;
   const body = view === 'month' ? `${bar}<div class="cal">${cells}</div>${legend}` : view === 'list' ? bar + list
     : scroll(post.map(g => `<tr><th>${names[g.stage]} ${g.series}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
   return seg('cal', views) + body;
@@ -432,7 +454,7 @@ function render() {
   if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
   if (naming) { app.innerHTML = names(); return; }
   if (!season) {
-    app.innerHTML = `<h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ['Lithuanian League', db.clubs.filter(c => c.lt && c.noEL && !c.lower)], ['Spanish League', db.clubs.filter(c => c.es && c.noEL)]].map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}<p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
+    app.innerHTML = `<h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}<p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
@@ -510,7 +532,7 @@ app.addEventListener('click', e => {
     if (!confirmQuit) { confirmQuit = true; b.textContent = 'Tap again to delete this season'; return; }
     season = undefined; last = undefined;
   } else if (act === 'offseason') { flash = ''; C.startOffseason(season); }
-  else if (act === 'next') { flash = ''; if (C.startNextSeason(season)) last = undefined; }
+  else if (act === 'next') { flash = ''; if (C.startNextSeason(season, db)) last = undefined; }
   else if (act === 'hurt' && open) { const i = season.career.injuries[open]; if (i?.knock) i.playHurt = !i.playHurt; }
   else if (act === 'auto') season.lineup = M.autoLineup(season);
   else if (act === 'offer' && open) {

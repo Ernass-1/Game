@@ -1,5 +1,5 @@
 // Questions from journalists, and the things you can ask the board for.
-import { roster, book, money, GOALS, type Reply } from './market.ts';
+import { roster, book, money, GOALS, type Reply, bottomGoal } from './market.ts';
 import { morale } from './morale.ts';
 import { primary, nation } from './domestic.ts';
 import type { Season } from './season.ts';
@@ -79,7 +79,7 @@ export const ASKS: Record<Ask, { label: string; does: string; needs: number }> =
   patience: { label: 'Ask for an easier goal', does: 'A lower target for this season, with a 5% smaller salary budget. Early in the season only.', needs: 35 },
 };
 
-const ladder = (s: Season) => (primary(s) === 'lt' ? (nation(s) === 'es' ? [1, 4, 8, 15] : [1, 4, 8, 9]) : [1, 6, 10, 17]);
+const ladder = (s: Season) => (primary(s) === 'lt' ? (nation(s) === 'lt' ? [1, 4, 8, 9] : [1, 4, 8, bottomGoal(s)]) : [1, 6, 10, 17]);
 
 export function askBoard(s: Season, ask: Ask): Reply {
   const e = s.economy, rule = ASKS[ask], year = s.career.year;

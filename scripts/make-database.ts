@@ -1,5 +1,5 @@
 // Builds src/data/database.json from src/data/rosters.txt. Free agents are fully invented.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import namePools from '../src/data/names.json' with { type: 'json' };
 import { Rng } from '../src/engine/rng.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player, type Position, type Database } from '../src/engine/types.ts';
@@ -104,6 +104,41 @@ for (const block of readFileSync(new URL('../src/data/rosters-es.txt', import.me
   const [id, name, short, city, color] = head.split('|');
   const players = rows.map((row, i) => { const r = row.split('|'); if (used.has(r[0])) throw new Error(`Duplicate player ${r[0]}`); return make(rng3, `${id}-p${i + 1}`, r); });
   out.push({ id, name, short, city, color, strength: strengthOf(players), players, es: true, noEL: true });
+}
+// Domestic leagues of continental clubs that are not Spanish or Lithuanian.
+const domestic: Record<string, Club['nat']> = { asv:'fr', prs:'fr', oly:'gr', pan:'gr', fen:'tr', efs:'tr', bjk:'tr', mil:'it', vir:'it', bay:'de', czv:'adr', par:'adr', dub:'adr' };
+for (const c of out) { if (domestic[c.id]) c.nat = domestic[c.id]; if (['brg','ten','man','sia','nep','lie'].includes(c.id)) c.ec = true; }
+// Bigger name pools for the invented squad players of these leagues.
+const more: Record<string, [string, string]> = {
+  fr: ['Hugo Lucas Théo Mathis Enzo Yanis Kylian Adrien Bastien Clément Maxime Romain', 'Moreau Lefèvre Girard Roux Fontaine Chevalier Gauthier Perrin Masson Renard Barbier Colin'],
+  de: ['Lukas Jonas Leon Finn Niklas Moritz Jannik Felix Tim Paul Erik Ben', 'Becker Hoffmann Krüger Schulz Wagner Neumann Braun Lange Vogel Winter Seidel Brandt'],
+  it: ['Luca Marco Matteo Davide Simone Andrea Federico Lorenzo Riccardo Nicolò Stefano Giacomo', 'Rinaldi Ferraro Galli Conti Marchetti Bianco Moretti Barbieri Leone Fontana Caruso Villa'],
+  rs: ['Nikola Luka Marko Stefan Vuk Filip Uroš Ognjen Lazar Dušan Petar Aleksa', 'Jovanović Petrović Marković Ilić Pavlović Kovač Babić Horvat Zupan Vuković Radić Simić'],
+  gr: ['Giannis Nikos Kostas Giorgos Dimitris Christos Panagiotis Michalis Stelios Manolis Alexis Vasilis', 'Karalis Petridis Vlachos Nikolaidis Georgiou Samaras Lamprou Kyriakou Antoniou Zervas Mavridis Stavrou'],
+  tr: ['Emre Kerem Arda Mert Berk Ege Onur Yiğit Can Deniz Furkan Alp', 'Aydemir Korkut Sezer Kaplan Yıldız Aksoy Demirci Şahin Güneş Ertaş Özkan Bulut'],
+  us: ['Marcus Devin Trey Jalen Corey Andre Malik Tyrell Brandon Isaiah Darius Kendall Xavier Desmond', 'Holloway Banks Whitaker Grant Pryor Mercer Tolbert Vance Langston Rhodes Coleman Sutton Barnes Fields'],
+};
+const split = ([first, last]: [string, string]): [string[], string[]] => [first.split(' '), last.split(' ')];
+// The other leagues, each with its own generator. `ec` holds EuroCup clubs from countries without a league here.
+for (const [i, key] of ['fr','gr','tr','it','adr','de','ec'].entries()) {
+  const file = new URL(`../src/data/rosters-${key}.txt`, import.meta.url);
+  if (!existsSync(file)) continue;
+  const own = new Rng(7001 + i * 97), pool = split(more[key === 'adr' ? 'rs' : key === 'ec' ? 'us' : key]);
+  for (const block of readFileSync(file, 'utf8').split('\n').filter(l => l.trim() && !l.startsWith('#')).join('\n').split('@').slice(1)) {
+    const [head, ...rows] = block.trim().split('\n');
+    const [id, name, short, city, color, fill, flag] = head.split('|');
+    const players = rows.map((row, j) => { const r = row.split('|'); if (used.has(r[0])) throw new Error(`Duplicate player ${r[0]}`); return make(own, `${id}-p${j + 1}`, r); });
+    while (players.length < 12) {
+      const count = (pos: Position) => players.filter(p => p.pos === pos).length;
+      const pos = (['PG','SG','SF','PF','C'] as const).reduce((a, b) => (count(b) < count(a) ? b : a));
+      let full = '';
+      do { // Mostly local names; the rest, and clubs without a pool of their own, draw from any country.
+      const from = own.chance(0.75) ? pool : split(more[own.pick(Object.keys(more))]); full = `${own.pick(from[0])} ${own.pick(from[1])}`; } while (used.has(full));
+      used.add(full);
+      players.push(make(own, `${id}-p${players.length + 1}`, [full, pos, String(own.int(...heights[pos])), String(own.int(19, 33)), String(Math.round(own.normal(Number(fill), 3)))]));
+    }
+    out.push({ id, name, short, city, color, strength: strengthOf(players), players, noEL: true, ...(key !== 'ec' && { nat: key as Club['nat'] }), ...((flag === 'ec' || key === 'ec') && { ec: true }) });
+  }
 }
 const ids = out.map(c => c.id), shorts = out.map(c => c.short);
 if (new Set(ids).size !== ids.length || new Set(shorts).size !== shorts.length) throw new Error('Club ids and short names must be unique');

@@ -33,5 +33,5 @@ test('a Spanish club in the continental league plays both', () => {
 });
 
 test('other careers still have the Lithuanian league', () => {
-  assert.equal(newSeason(d, 'oly', 1).nation, 'lt');
+  assert.equal(newSeason(d, 'hap', 1).nation, 'lt');
 });

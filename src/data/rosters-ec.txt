@@ -1,0 +1,8 @@
+# @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
+@xjer|Jerusalem Reds|JRS|Jerusalem|#d32f2f|69|ec
+Jared Harpe|PG|188|29|75|s
+@xrig|Riga Cranes|RGC|Riga|#8d6e63|64|ec
+@xclu|Cluj Students|CLJ|Cluj-Napoca|#111111|66|ec
+@xlon|London Lionhearts|LDN|London|#1a237e|65|ec
+@xwro|Wroclaw Silesians|WRC|Wrocław|#2e7d32|64|ec
+@xbal|Botevgrad Balkans|BTV|Botevgrad|#1b5e20|63|ec

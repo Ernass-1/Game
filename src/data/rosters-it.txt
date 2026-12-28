@@ -1,0 +1,23 @@
+# @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
+@itor|Tortona Lions|TRT|Tortona|#212121|67|ec
+Tommaso Baldasso|PG|192|28|69|s
+Christian Vital|SG|188|29|72|s
+@iven|Venezia Gondoliers|VNZ|Venice|#7b1f3a|68|ec
+Amedeo Tessitore|C|208|32|68|r
+Jordan Parks Jr|SF|202|32|70
+@imax|Roma Maxima Gladiators|MXR|Rome|#880e4f|67|ec
+@irom|Roma Caesars|RCS|Rome|#ffb300|66|ec
+@itre|Trento Eagles|TNT|Trento|#111111|66|ec
+Andrea Pecchio|SF|197|33|65|d
+@inap|Napoli Partenopeans|NPL|Naples|#0288d1|65|ec
+@ibre|Brescia Lionesses|BSC|Brescia|#1565c0|69|
+Amedeo Della Vallee|SG|194|33|76|s
+Miro Bilan|C|213|37|73|p
+Jason Burnell|PF|201|29|71|r
+@ireg|Reggio Emilia Reds|REG|Reggio Emilia|#c62828|65|
+@ivar|Varese Gardens|VRS|Varese|#d32f2f|63|
+@isas|Sassari Sardinians|SSR|Sassari|#1e88e5|64|
+@ican|Cantù Brianza|CNT|Cantù|#283593|63|
+@itvs|Treviso Sharks|TVS|Treviso|#2e7d32|63|
+@iudi|Udine Friulians|UDN|Udine|#ef6c00|62|
+@isca|Scafati Givers|SCF|Scafati|#fdd835|61|

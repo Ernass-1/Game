@@ -1,9 +1,11 @@
+import type { Database } from './types.ts';
 import { returnLoans, nbaExits, makeBid } from './deals.ts';
 import namePools from '../data/names.json' with { type: 'json' };
 import { Rng } from './rng.ts';
 import { defaultLineup, type Lineup } from './match.ts';
 import { makeSchedule, standings, finished, type Season, type Stage, type Slot } from './season.ts';
-import { inEL, primary, nation, home, startDomestic, ltStandings, allStats } from './domestic.ts';
+import { startEuroCup } from './eurocup.ts';
+import { inEL, primary, clubNation, nationFor, nation, home, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
 import { edge, staff } from './staff.ts';
 import type { Press } from './press.ts';
@@ -77,7 +79,7 @@ const INJURIES: [number, number, number, string][] = [ // weight, min rounds, ma
 
 export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
   const played = injuriesAfterRound.played.splice(0), inj = s.career.injuries;
-  const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round + (s.lt ? (s.week! * 131 + ['el','lt','cup'].indexOf(slot) * 17) : 0)) >>> 0);
+  const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round + (s.lt ? (s.week! * 131 + ['el','lt','cup','ec'].indexOf(slot) * 17) : 0)) >>> 0);
   // Injuries heal by the week, not by the game. Once the main competition ends, the domestic one takes over.
   const main = slot === primary(s) || (slot === 'lt' && primary(s) === 'el' && s.stage === 'done');
   const hurtBefore = new Set(Object.keys(inj).filter(id => inj[id].playHurt));
@@ -169,11 +171,12 @@ export function startOffseason(s: Season) {
 
   const met = place <= e.goal || champion === s.club || (e.goal === 1 && place <= 4);
   const extra = lt ? 0 : (s.lt?.champion === s.club ? 8 : 0);
-  const cupWin = s.cup?.champion === s.club ? 4 : 0;
-  k.reputation = clamp(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (champion === s.club ? 20 : 0) + extra + cupWin));
+  const cupWin = s.cup?.champion === s.club ? 4 : 0, euro = s.ec?.champion === s.club ? 8 : 0;
+  k.reputation = clamp(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (champion === s.club ? 20 : 0) + extra + cupWin + euro));
   k.report = [`${me.w}-${me.l}, place ${place}. Board goal (${M.GOALS[e.goal].toLowerCase()}): ${met ? 'met' : 'missed'}.`];
   if (!lt && s.lt?.champion === s.club) k.report.push(`You won the ${home(s).league}.`);
   if (cupWin) k.report.push(`You won the ${home(s).cup}.`);
+  if (euro) k.report.push('You won the EuroCup.');
   s.stage = 'offseason'; s.round = 1; s.slot = 'el';
 
   const growth = develop(s, k.developedHalf ? 0.6 : 1, rng);
@@ -219,7 +222,7 @@ export function startOffseason(s: Season) {
   summerMorale(s);
   delete k.press;
   academySummer(s, rng);
-  const level = lt && nation(s) === 'lt' ? place * 2 : place; // a ten-team table, on the same scale as twenty
+  const level = lt ? Math.round(place * 40 / (home(s).rounds + (nation(s) === 'lt' ? -16 : 2))) : place; // smaller tables, on the same scale as twenty
   const factor = level <= 4 ? 1.08 : level <= 10 ? 1.03 : level <= 16 ? 0.98 : 0.93;
   const market = M.roster(s).reduce((t, p) => t + M.value(p), 0);
   e.salaryBudget = Math.round(Math.max(market * 1.02, Math.min(e.salaryBudget * factor + Math.max(0, e.cash) * 0.15, Math.max(market * 1.3, e.salaryBudget * factor))) / 10) * 10;
@@ -250,9 +253,22 @@ export function takeJob(s: Season, clubId: string) {
 }
 
 /** Ends the summer: unsigned players leave, squads are filled and a new schedule is drawn. */
-export function startNextSeason(s: Season): boolean {
+function joinLeague(s: Season, db: Database) {
+  const nation = nationFor(db.clubs, db.clubs.find(c => c.id === s.club)!);
+  for (const club of db.clubs) {
+    if (!(clubNation(club) === nation || club.lower && nation === 'lt') || s.world.clubs.some(c => c.id === club.id)) continue;
+    const copy = structuredClone(club);
+    s.world.clubs.push(copy);
+    s.career.baseline[copy.id] = copy.strength - squadLevel(copy);
+    for (const p of copy.players) s.economy.contracts[p.id] = { salary: M.value(p), years: 1 + (p.age % 3) };
+  }
+}
+
+/** `db` supplies the rest of a league when you have taken a job in another country. */
+export function startNextSeason(s: Season, db?: Database): boolean {
   if (s.stage !== 'offseason' || s.economy.fired) return false;
   const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
+  if (db) joinLeague(s, db);
   for (const p of [...M.roster(s)]) if (e.contracts[p.id].years <= 0) M.move(s, p.id, undefined);
   academyDeadline(s);
   const order = [...s.world.clubs].sort((a, b) => b.strength - a.strength);
@@ -282,6 +298,7 @@ export function startNextSeason(s: Season): boolean {
   s.stats = {}; s.seeds = []; s.champion = undefined; s.stage = 'regular'; s.round = 1;
   s.games = makeSchedule(s.world.clubs.filter(inEL).map(c => c.id), (s.seed + k.year) >>> 0);
   if (s.lt) startDomestic(s);
+  startEuroCup(s);
   e.goal = M.boardGoal(s);
   e.confidence = Math.max(45, Math.min(80, e.confidence));
   e.news = [`The ${k.year}-${(k.year + 1) % 100} season is about to start.`];

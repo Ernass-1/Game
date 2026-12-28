@@ -1,0 +1,28 @@
+# @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
+@gulm|Ulm Sparrows|USP|Ulm|#f57c00|67|ec
+Tommy Klepeisz|PG|185|34|68|s
+Chris Ledlum|SF|198|26|70|r
+@gche|Chemnitz Nines|CHM|Chemnitz|#1565c0|66|ec
+Jonas Richter|C|208|29|67|r
+@gros|Rostock Sharks|ROS|Rostock|#00695c|65|ec
+@gfra|Frankfurt Towers|FRT|Frankfurt|#283593|63|ec
+Booker Coplin|SG|193|29|68|s
+@gber|Berlin Albatrosses|BAB|Berlin|#fbc02d|68|
+Martin Hermannson|PG|190|32|73|p
+Jonas Mattisseck|SG|194|26|69|s
+Malte Delow|SF|200|25|67|d
+Tim Schneyder|PF|208|29|66|s
+@gbon|Bonn Telecats|BTC|Bonn|#d81b60|66|
+Michael Kessens|C|206|35|68|r
+@gwur|Würzburg Franconians|WUR|Würzburg|#c62828|68|
+Jhivvan Jacksen|PG|183|28|75|s
+@gbam|Bamberg Riders|BBG|Bamberg|#6a1b9a|65|
+@gold|Oldenburg Huskies|OLD|Oldenburg|#ffb300|64|
+@glud|Ludwigsburg Barockers|LBU|Ludwigsburg|#212121|64|
+@gvec|Vechta Rasta Rockets|VRR|Vechta|#f9a825|63|
+@gbra|Braunschweig Lions|BSW|Braunschweig|#0277bd|63|
+@ghei|Heidelberg Scholars|HDB|Heidelberg|#1a237e|62|
+@gtri|Trier Gladiators|TRG|Trier|#8e24aa|62|
+@gwei|Weissenfels Wolves|WSF|Weißenfels|#ad1457|62|
+@gjen|Jena Scientists|JEN|Jena|#00838f|61|
+@ggie|Giessen Forty Sixers|GSN|Gießen|#b71c1c|61|
