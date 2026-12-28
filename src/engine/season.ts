@@ -2,7 +2,7 @@ import { Rng } from './rng.ts';
 import { createMatch, defaultLineup, type Lineup, type Command, type Match } from './match.ts';
 import { DEFAULT_TACTICS, type Database, type Tactics, type MatchResult } from './types.ts';
 import { startEconomy, afterRound, afterSecondary, type Economy } from './market.ts';
-import { inEL, primary, startDomestic, domesticPending, progressDomestic, type League, type Cup } from './domestic.ts';
+import { inEL, primary, startDomestic, domesticPending, progressDomestic, type League, type Cup, type Nation } from './domestic.ts';
 import type { Role } from './roles.ts';
 import { moraleAfterGame } from './morale.ts';
 import { recordGame } from './records.ts';
@@ -19,6 +19,7 @@ export interface Season {
   stats: Record<string, Totals>;
   /** Lithuanian league and cup. Missing in careers started before they were added. */
   lt?: League; cup?: Cup; week?: number; slot?: Slot;
+  /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */
   roles?: Record<string, Role>;
   live?: { v?: number; at: number; actions: { at: number; cmd: Command }[] };

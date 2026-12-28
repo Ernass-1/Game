@@ -3,7 +3,7 @@ import namePools from '../data/names.json' with { type: 'json' };
 import { Rng } from './rng.ts';
 import { defaultLineup, type Lineup } from './match.ts';
 import { makeSchedule, standings, finished, type Season, type Stage, type Slot } from './season.ts';
-import { inEL, primary, startDomestic, ltStandings, allStats } from './domestic.ts';
+import { inEL, primary, nation, home, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
 import { edge, staff } from './staff.ts';
 import type { Press } from './press.ts';
@@ -172,8 +172,8 @@ export function startOffseason(s: Season) {
   const cupWin = s.cup?.champion === s.club ? 4 : 0;
   k.reputation = clamp(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (champion === s.club ? 20 : 0) + extra + cupWin));
   k.report = [`${me.w}-${me.l}, place ${place}. Board goal (${M.GOALS[e.goal].toLowerCase()}): ${met ? 'met' : 'missed'}.`];
-  if (!lt && s.lt?.champion === s.club) k.report.push('You won the Lithuanian League.');
-  if (cupWin) k.report.push('You won the King\'s Cup.');
+  if (!lt && s.lt?.champion === s.club) k.report.push(`You won the ${home(s).league}.`);
+  if (cupWin) k.report.push(`You won the ${home(s).cup}.`);
   s.stage = 'offseason'; s.round = 1; s.slot = 'el';
 
   const growth = develop(s, k.developedHalf ? 0.6 : 1, rng);
@@ -199,9 +199,11 @@ export function startOffseason(s: Season) {
 
   // New generation, and trim the weakest unsigned players so the pool stays a manageable size.
   const positions: Position[] = ['PG','SG','SF','PF','C'];
-  for (let i = 0; i < 30; i++) s.world.freeAgents.push(youth(s, rng, i, positions[i % 5]));
+  // Bigger worlds need more newcomers to keep every squad full.
+  const clubs = s.world.clubs.length, newcomers = Math.max(30, Math.round(clubs * 1.2));
+  for (let i = 0; i < newcomers; i++) s.world.freeAgents.push(youth(s, rng, i, positions[i % 5]));
   s.world.freeAgents.sort((a, b) => M.overall(b) + Math.max(0, 24 - b.age) * 3 - M.overall(a) - Math.max(0, 24 - a.age) * 3);
-  s.world.freeAgents.length = Math.min(s.world.freeAgents.length, 80);
+  s.world.freeAgents.length = Math.min(s.world.freeAgents.length, Math.max(80, clubs * 3));
 
   // Contracts run down.
   k.injuries = {}; k.refused = [];
@@ -217,7 +219,7 @@ export function startOffseason(s: Season) {
   summerMorale(s);
   delete k.press;
   academySummer(s, rng);
-  const level = lt ? place * 2 : place; // a ten-team table, on the same scale as twenty
+  const level = lt && nation(s) === 'lt' ? place * 2 : place; // a ten-team table, on the same scale as twenty
   const factor = level <= 4 ? 1.08 : level <= 10 ? 1.03 : level <= 16 ? 0.98 : 0.93;
   const market = M.roster(s).reduce((t, p) => t + M.value(p), 0);
   e.salaryBudget = Math.round(Math.max(market * 1.02, Math.min(e.salaryBudget * factor + Math.max(0, e.cash) * 0.15, Math.max(market * 1.3, e.salaryBudget * factor))) / 10) * 10;

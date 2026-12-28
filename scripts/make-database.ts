@@ -61,7 +61,7 @@ const strengthOf = (players: Player[]) => {
 
 const out: Club[] = clubs.map(([id, name, short, city, color]) => {
   const players = rosters[id].map((row, i) => { used.add(row[0]); return make(rng, `${id}-p${i + 1}`, row); });
-  return { id, name, short, city, color, strength: strengthOf(players), players, ...(id === 'zal' && { lt: true }) };
+  return { id, name, short, city, color, strength: strengthOf(players), players, ...(id === 'zal' && { lt: true }), ...(['mad','bar','val','bas'].includes(id) && { es: true }) };
 });
 
 // Unsigned players: experienced free agents and young prospects.
@@ -97,6 +97,16 @@ for (const block of readFileSync(new URL('../src/data/rosters-lt.txt', import.me
   }
   out.push({ id, name, short, city, color, strength: strengthOf(players), players, lt: true, noEL: true, ...(flag === 'lower' && { lower: true }) });
 }
+// Spanish clubs, again with their own generator.
+const rng3 = new Rng(3418);
+for (const block of readFileSync(new URL('../src/data/rosters-es.txt', import.meta.url), 'utf8').split('\n').filter(l => l.trim() && !l.startsWith('#')).join('\n').split('@').slice(1)) {
+  const [head, ...rows] = block.trim().split('\n');
+  const [id, name, short, city, color] = head.split('|');
+  const players = rows.map((row, i) => { const r = row.split('|'); if (used.has(r[0])) throw new Error(`Duplicate player ${r[0]}`); return make(rng3, `${id}-p${i + 1}`, r); });
+  out.push({ id, name, short, city, color, strength: strengthOf(players), players, es: true, noEL: true });
+}
+const ids = out.map(c => c.id), shorts = out.map(c => c.short);
+if (new Set(ids).size !== ids.length || new Set(shorts).size !== shorts.length) throw new Error('Club ids and short names must be unique');
 const db: Database = { version: 1, competition: 'Continental League', clubs: out, freeAgents };
 writeFileSync(new URL('../src/data/database.json', import.meta.url), JSON.stringify(db));
 console.log(out.length, 'clubs,', out.reduce((n, c) => n + c.players.length, 0), 'players');

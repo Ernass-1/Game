@@ -2,7 +2,7 @@ import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
 import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
 import { standings, ROUNDS, type Season, type Game, type Stage, type Slot } from './season.ts';
-import { inEL, inLKL, primary, ltStandings, LT_ROUNDS } from './domestic.ts';
+import { inEL, inLeague, primary, ltStandings, nation, home } from './domestic.ts';
 import { staff, staffCost, edge, type StaffRole, type StaffMember } from './staff.ts';
 import { morale, forget } from './morale.ts';
 import { academyCost } from './academy.ts';
@@ -36,11 +36,12 @@ export const clubOf = (s: Season, id: string): Club | undefined => s.world.clubs
 export const findPlayer = (s: Season, id: string): Player | undefined => clubOf(s, id)?.players.find(p => p.id === id) ?? s.world.freeAgents.find(p => p.id === id);
 export const windowOpen = (s: Season) => s.stage === 'offseason' || (s.stage === 'regular' && s.round <= DEADLINE);
 
-export const GOALS: Record<number, string> = { 1: 'Win the title', 4: 'Reach the league semifinals', 6: 'Reach the playoffs', 8: 'Reach the league playoffs', 9: 'Avoid last place', 10: 'Reach the play-in', 17: 'Avoid the bottom three' };
+export const GOALS: Record<number, string> = { 1: 'Win the title', 4: 'Reach the league semifinals', 6: 'Reach the playoffs', 8: 'Reach the league playoffs', 9: 'Avoid last place', 10: 'Reach the play-in', 15: 'Avoid the bottom three', 17: 'Avoid the bottom three' };
 /** What the board asks for, judged by how the squad compares in the club's main competition. */
 export function boardGoal(s: Season) {
   const lt = primary(s) === 'lt';
-  const rank = s.world.clubs.filter(c => (lt ? inLKL(c) : inEL(c))).sort((a, b) => b.strength - a.strength).findIndex(c => c.id === s.club) + 1;
+  const rank = s.world.clubs.filter(c => (lt ? inLeague(s)(c) : inEL(c))).sort((a, b) => b.strength - a.strength).findIndex(c => c.id === s.club) + 1;
+  if (lt && nation(s) === 'es') return rank <= 2 ? 1 : rank <= 5 ? 4 : rank <= 9 ? 8 : 15;
   if (lt) return rank <= 1 ? 1 : rank <= 3 ? 4 : rank <= 7 ? 8 : 9;
   return rank <= 2 ? 1 : rank <= 6 ? 6 : rank <= 12 ? 10 : 17;
 }
@@ -77,10 +78,10 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   if ((lt ? s.lt!.champion : s.champion) === s.club) book(s, 'Champions bonus', size * 0.15);
   if (stage === 'regular') {
     book(s, 'Sponsors and TV', size * (lt ? 0.029 : 0.025)); // the domestic season has fewer money games
-    book(s, 'Salaries', -payroll(s) / (lt ? LT_ROUNDS : ROUNDS));
+    book(s, 'Salaries', -payroll(s) / (lt ? home(s).rounds : ROUNDS));
     book(s, 'Staff, travel and arena', -size * 0.0082);
-    book(s, 'Coaching staff', -staffCost(s) / (lt ? LT_ROUNDS : ROUNDS));
-    if (s.career.academyLevel) book(s, 'Youth academy', -academyCost(s) / (lt ? LT_ROUNDS : ROUNDS));
+    book(s, 'Coaching staff', -staffCost(s) / (lt ? home(s).rounds : ROUNDS));
+    if (s.career.academyLevel) book(s, 'Youth academy', -academyCost(s) / (lt ? home(s).rounds : ROUNDS));
   }
   for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25 * (1 + edge(s, 'scout') * 2));
   e.scouting = e.scouting.filter(id => e.knowledge[id] < 1 && clubOf(s, id)?.id !== s.club);

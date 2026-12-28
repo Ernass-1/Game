@@ -17,6 +17,7 @@ export interface Player {
 }
 export interface Club { id:string; name:string; short:string; city:string; color:string; strength:number; players: Player[];
   /** Plays in Lithuania (league or cup). */ lt?: boolean;
+  /** Plays in the Spanish league. */ es?: boolean;
   /** Not a member of the continental league. */ noEL?: boolean;
   /** A lower division guest in the cup. */ lower?: boolean }
 export interface Database { version:1; competition:string; clubs: Club[]; freeAgents: Player[] }
