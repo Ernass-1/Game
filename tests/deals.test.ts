@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { newSeason, playRound } from '../src/engine/season.ts';
+import { newSeason, playRound, finished } from '../src/engine/season.ts';
 import * as M from '../src/engine/market.ts';
 import * as D from '../src/engine/deals.ts';
 import * as C from '../src/engine/career.ts';
@@ -19,7 +19,7 @@ test('loans move a player for one season and bring him back', () => {
   s.economy.salaryBudget += 100000;
   assert.equal(D.loanIn(s, target.id).ok, true);
   assert.equal(M.release(s, target.id).ok, false);
-  while (s.stage !== 'done') { playRound(s); s.economy.fired = false; }
+  while (!finished(s)) { playRound(s); s.economy.fired = false; }
   C.startOffseason(s);
   assert.equal(D.loanedOut(s).length, 0);
   assert.ok(s.world.clubs.every(c => c.players.every(p => !s.economy.contracts[p.id].loan)));
