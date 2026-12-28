@@ -1,15 +1,15 @@
 # @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
 @fmon|Monaco Roca Team|RCA|Monaco|#c8102e|68|ec
-Mike Jamez|PG|185|36|82|s
-Matt Strazel|PG|182|24|75|s
-Jaron Blossomgame|SF|201|33|74|d
-Alpha Diallo|SF|201|29|77|d
-Danijel Theis|C|203|34|76|r
-Terry Tarpey|SF|196|32|68|d
+Yssam Mougalla|SG|192|19|60
 @fman|Le Mans Sarthe|SRT|Le Mans|#f57c00|66|ec
-Trevor Hudgens|PG|183|27|72|s
+Mose Woods|SF|203|27|72|s
+TaShaun Thomas|PF|203|33|70|r
+Afeny Cognat|PG|188|18|57
 TaDarious Lockett|SG|193|28|69
 @fbrg|Bourg Bresse Eagles|BRS|Bourg-en-Bresse|#d32f2f|68|ec
+Trey Woodberry|SG|192|26|72|s
+Keith Jordon|PF|203|27|70|r
+Nathan Solyman|SF|202|17|62
 Darion Adams|SG|191|30|73|s
 Kevin Kokila|C|207|29|70|r
 Gerald Ayayi|SG|196|25|70|d

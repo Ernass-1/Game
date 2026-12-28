@@ -1,6 +1,7 @@
 # @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
 @hari|Thessaloniki Gods|ARS|Thessaloniki|#fdd835|68|ec
 @hpao|Thessaloniki Eagles|PTH|Thessaloniki|#111111|69|ec
+Trevor Hudgens|PG|183|27|73|s
 Nate Renfroe|PF|201|31|70|d
 @haek|Athens Yellow Eagles|AYE|Athens|#f9a825|69|
 Frank Bartley IV|SG|188|32|72|s

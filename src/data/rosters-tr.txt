@@ -4,6 +4,7 @@ Sehmus Hazer|PG|193|27|70|d
 @ttof|Bursa Carmakers|BCM|Bursa|#2e7d32|67|ec
 Yigitcan Saybir|PF|201|27|67
 @tbah|Istanbul Gardeners|IGA|Istanbul|#00838f|70|ec
+David DiLeon|PF|201|29|70|s
 @tgal|Istanbul Lions|ILI|Istanbul|#c62828|71|
 James Palmer III|SG|198|30|74|s
 @tkar|Izmir Karsi|IZK|Izmir|#2e7d32|64|
