@@ -6,6 +6,7 @@ import * as C from '../src/engine/career.ts';
 import * as M from '../src/engine/market.ts';
 import * as cap from '../src/engine/cap.ts';
 import * as D from '../src/engine/draft.ts';
+import * as T from '../src/engine/trade.ts';
 import { simulateMatch } from '../src/engine/match.ts';
 
 const db = JSON.parse(readFileSync(new URL('../src/data/database.json', import.meta.url), 'utf8'));
@@ -39,4 +40,17 @@ test('the summer brings a two-round draft', () => {
   C.startNextSeason(s, db);
   assert.equal(s.draft, undefined);
   for (const c of s.world.clubs.filter(c => c.nat === 'nba')) assert.ok(c.players.length <= M.MAX_ROSTER, c.id);
+});
+
+test('clubs refuse lopsided trades and accept generous ones', () => {
+  const s = nba(), other = s.world.clubs.find(c => c.nat === 'nba' && c.id !== s.club)!;
+  s.career.cap = 10 ** 7; s.economy.salaryBudget = 10 ** 7;
+  const rank = (id: string) => [...M.roster(s, id)].sort((a, b) => T.worth(s, b) - T.worth(s, a));
+  const mine = rank(s.club), theirs = rank(other.id);
+  assert.equal(T.trade(s, other.id, [mine.at(-1)!.id], [theirs[0].id]).ok, false);
+  const star = mine[0], scrub = theirs.at(-1)!, salary = s.economy.contracts[star.id].salary;
+  assert.ok(T.trade(s, other.id, [star.id], [scrub.id]).ok);
+  assert.equal(M.clubOf(s, star.id)!.id, other.id);
+  assert.equal(M.clubOf(s, scrub.id)!.id, s.club);
+  assert.equal(s.economy.contracts[star.id].salary, salary);
 });

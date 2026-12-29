@@ -1,3 +1,4 @@
+import * as Trade from '../src/engine/trade.ts';
 import { gameMinutes } from '../src/engine/match.ts';
 import { isNBA, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary, luxuryTax } from '../src/engine/cap.ts';
 import { onClock, draftPick, grade } from '../src/engine/draft.ts';
@@ -57,6 +58,7 @@ const pname = (p: Player) => `<button class="link" data-player="${p.id}">${esc(p
 const hurt = (p: Player) => { const i = season?.career.injuries[p.id]; return i ? ` <small class="warn">${i.name.toLowerCase()}, ${i.rounds} rd${i.playHurt ? ', playing' : ''}</small>` : ''; };
 const focusSelect = (id: string, value: string, first?: string) => `<select id="${id}">${first ? `<option value="">${first}</option>` : ''}${Object.keys(C.FOCUS).map(f => `<option value="${f}"${f === value ? ' selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}</select>`;
 let open: string | undefined, from = 'free', flash = '', offerRole: M.Role = 'rotation';
+let swap = { with: '', give: new Set<string>(), get: new Set<string>() };
 
 let season: Season | undefined, last: MatchResult | undefined, tab = 'home', note = '';
 try { const raw = localStorage.getItem(KEY); if (raw) { const v = JSON.parse(raw); if (v.season) { season = upgradeSave(db, v.season); last = v.last; } } } catch { /* start fresh */ }
@@ -365,11 +367,26 @@ function leaders(s: Season) {
   return seg('lead', opts) + list(current('lead', opts.map(o => o[0])) as 'pts');
 }
 
+function tradeView(s: Season) {
+  const clubs = s.world.clubs.filter(c => c.nat === 'nba' && c.id !== s.club);
+  if (!clubs.some(c => c.id === swap.with)) swap = { with: clubs[0].id, give: new Set(), get: new Set() };
+  const theirs = M.roster(s, swap.with), mine = M.roster(s);
+  const table = (side: 'give'|'get', list: Player[]) => scroll(head('<th>Player</th><td>OVR</td><td>Age</td><td>Salary</td>')
+    + list.filter(p => Trade.tradable(s, p)).sort((a, b) => overall(b) - overall(a)).map(p => `<tr><th><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" style="width:auto;flex:none;margin:0" data-trade="${side}:${p.id}"${swap[side].has(p.id) ? ' checked' : ''}><span>${esc(p.name)} <small>${p.pos}</small></span></label></th><td>${chip(overall(p))}</td><td>${p.age}</td><td>${M.money(s.economy.contracts[p.id].salary)}</td></tr>`).join(''));
+  const total = (side: 'give'|'get', list: Player[]) => M.money(list.filter(p => swap[side].has(p.id)).reduce((t, p) => t + s.economy.contracts[p.id].salary, 0));
+  return `<p>${M.windowOpen(s) ? `Pick up to ${Trade.MAX_PLAYERS} players a side. Over the cap, the salary coming in must be close to the salary going out.` : 'The trade deadline has passed.'}</p>`
+    + `<select id="swapWith" aria-label="Trade with">${clubs.map(c => `<option value="${c.id}"${c.id === swap.with ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`
+    + `<div class="card">You send ${total('give', mine)} · you get ${total('get', theirs)}${flash ? `<p role="status">${esc(flash)}</p>` : ''}<button data-act="trade"${M.windowOpen(s) && swap.give.size && swap.get.size ? '' : ' disabled'}>Propose trade</button></div>`
+    + `<h2>You get</h2>` + table('get', theirs) + `<h2>You send</h2>` + table('give', mine);
+}
+
 function market(s: Season) {
+  const top = isNBA(s) ? seg('market', [['buy', 'Sign players'], ['trade', 'Trade']]) : '';
+  if (top && current('market', ['buy', 'trade']) === 'trade') return `<h2>Trades</h2>` + top + tradeView(s);
   const list = from === 'free' ? s.world.freeAgents : s.world.clubs.find(c => c.id === from)!.players;
   const sorted = list.filter(p => posFilter === 'All' || p.pos === posFilter).sort((a, b) => M.known(s, b, 'overall')[1] + M.known(s, b, 'overall')[0] - M.known(s, a, 'overall')[1] - M.known(s, a, 'overall')[0]);
   const options = [['free', 'Free agents'], ...s.world.clubs.filter(c => c.id !== s.club).map(c => [c.id, c.name])];
-  return `<h2>Transfer market</h2><p>${M.windowOpen(s) ? s.stage === 'offseason' ? 'Summer window: open.' : `Window open until round ${M.DEADLINE}.` : 'The transfer window is closed.'} Scouts watching: ${s.economy.scouting.length} of ${M.maxScouted(s)}.</p>
+  return `<h2>Transfer market</h2>${top}<p>${M.windowOpen(s) ? s.stage === 'offseason' ? 'Summer window: open.' : `Window open until round ${M.DEADLINE}.` : 'The transfer window is closed.'} Scouts watching: ${s.economy.scouting.length} of ${M.maxScouted(s)}.</p>
     <select id="from" aria-label="Show players from">${options.map(([v, t]) => `<option value="${v}"${v === from ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     <div class="seg" role="group" style="margin-top:8px">${['All','PG','SG','SF','PF','C'].map(x => `<button data-pos="${x}" aria-pressed="${posFilter === x}">${x}</button>`).join('')}</div>`
     + scroll(head(`<th>Player</th><td>OVR</td><td>Age</td><td>${from === 'free' ? 'Value' : 'Buyout'}</td>`) + sorted.map(p =>
@@ -594,6 +611,11 @@ app.addEventListener('click', e => {
   } else if (act === 'offseason') { flash = ''; C.startOffseason(season); }
   else if (act === 'next') { flash = ''; if (C.startNextSeason(season, db)) last = undefined; }
   else if (act === 'hurt' && open) { const i = season.career.injuries[open]; if (i?.knock) i.playHurt = !i.playHurt; }
+  else if (act === 'trade') {
+    const reply = Trade.trade(season, swap.with, [...swap.give], [...swap.get]);
+    flash = reply.text;
+    if (reply.ok) { swap.give.clear(); swap.get.clear(); }
+  }
   else if (act === 'auto') season.lineup = M.autoLineup(season);
   else if (act === 'offer' && open) {
     const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
@@ -650,6 +672,12 @@ app.addEventListener('change', e => {
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && open) { if (el.value) season.career.plans[open] = el.value as C.Focus; else delete season.career.plans[open]; save(); return; }
   if (el.id === 'academy') { A.setLevel(season, Number(el.value)); save(); render(); return; }
+  if (el.id === 'swapWith') { swap = { with: el.value, give: new Set(), get: new Set() }; flash = ''; render(); return; }
+  if (el.dataset.trade) {
+    const [side, id] = el.dataset.trade.split(':') as ['give'|'get', string];
+    if (el.checked) swap[side].add(id); else swap[side].delete(id);
+    flash = ''; render(); return;
+  }
   if (el.id === 'from') { from = el.value; render(); return; }
   if (el.id === 'role') { offerRole = el.value as M.Role; flash = ''; render(); return; }
   if (tactic) (season.tactics as unknown as Record<string, string>)[tactic] = el.value;
