@@ -1,3 +1,4 @@
+import { facility } from './facilities.ts';
 import { isNBA, room, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary } from './cap.ts';
 import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
@@ -79,7 +80,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   // An 82-game season pays out the same money in smaller pieces, and each result moves the board less.
   const long = lt && nation(s) === 'nba' ? 36 / NBA_ROUNDS : 1;
   const size = e.salaryBudget; // bigger clubs have bigger crowds and sponsors
-  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) book(s, 'Tickets', long * size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
+  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) book(s, 'Tickets', (1 + facility(s, 'arena') * 0.12) * long * size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
   if (mine && won) book(s, 'Prize money', long * size * (stage === 'regular' ? 0.004 : 0.012));
   if ((lt ? s.lt!.champion : s.champion) === s.club) book(s, 'Champions bonus', size * 0.15);
   if (stage === 'regular') {

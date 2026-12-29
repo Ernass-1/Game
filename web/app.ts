@@ -1,3 +1,4 @@
+import * as Fac from '../src/engine/facilities.ts';
 import { defaultLineup } from '../src/engine/match.ts';
 import * as Trade from '../src/engine/trade.ts';
 import { gameMinutes } from '../src/engine/match.ts';
@@ -484,8 +485,10 @@ function player(s: Season, p: Player) {
 
 function finances(s: Season) {
   const e = s.economy, mood = e.confidence >= 70 ? 'Very happy' : e.confidence >= 45 ? 'Satisfied' : e.confidence >= 25 ? 'Concerned' : 'Your job is at risk';
-  const view = current('money', ['board', 'staff', 'ledger', 'news']);
-  const top = seg('money', [['board', 'Board'], ['staff', 'Staff'], ['ledger', 'Payments'], ['news', 'News']]);
+  const view = current('money', ['board', 'staff', 'club', 'ledger', 'news']);
+  const top = seg('money', [['board', 'Board'], ['staff', 'Staff'], ['club', 'Club'], ['ledger', 'Payments'], ['news', 'News']]);
+  if (view === 'club') return top + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + `<p>Cash: ${M.money(e.cash)}. You pay once and keep it while you manage this club.</p>`
+    + (Object.keys(Fac.FACILITIES) as Fac.Facility[]).map(f => { const level = Fac.facility(s, f); return `<div class="card"><h2>${Fac.FACILITIES[f].label}</h2><div class="row"><b>Level ${level} of ${Fac.MAX_LEVEL}</b></div><p><small>${Fac.FACILITIES[f].does}.</small></p>${level < Fac.MAX_LEVEL ? `<button data-build="${f}"${Fac.upgradeCost(s, f) > e.cash ? ' disabled' : ''}>Upgrade · ${M.money(Fac.upgradeCost(s, f))}</button>` : ''}</div>`; }).join('');
   if (view === 'staff') return top + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + `<p>Your staff cost ${M.money(staffCost(s))} a season. Replacing someone costs a quarter of his salary.</p>`
     + STAFF_ROLES.map(r => { const now = staff(s)[r]; return `<div class="card"><h2>${r === 'youth' && isNBA(s) ? 'Development coach' : STAFF[r].label}</h2><div class="row"><b>${esc(now.name)} ${chip(now.rating)}</b><small>${M.money(now.salary)}</small></div><p><small>${STAFF[r].does}.</small></p><details data-panel="${r}"><summary>Replace</summary>`
       + candidates(s, r).map(c => `<button class="ghost" data-hire="${r}:${esc(c.name)}">Hire ${esc(c.name)} ${chip(c.rating)} · ${M.money(c.salary)}</button>`).join('') + `</details></div>`; }).join('');
@@ -593,7 +596,7 @@ function render() {
 let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask } = b.dataset;
+  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
   if (b.dataset.more) { more = !more; render(); return; }
   if (to || who || act === 'next' || act === 'offseason') window.scrollTo(0, 0);
   if (to) more = false;
@@ -610,6 +613,7 @@ app.addEventListener('click', e => {
     A.release(season, drop); flash = ''; save(); render(); return;
   }
   if (season && reply) { flash = P.answer(season, Number(reply)).text; save(); render(); return; }
+  if (season && build) { flash = Fac.upgrade(season, build as Fac.Facility).text; save(); render(); return; }
   if (season && ask) { flash = P.askBoard(season, ask as P.Ask).text; save(); render(); return; }
   if (month) { calMonth = (calMonth ?? 0) + Number(month); render(); return; }
   if (to) calMonth = undefined;

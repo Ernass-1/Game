@@ -1,3 +1,5 @@
+import { facility, type Facility } from './facilities.ts';
+import { qualify } from './qualify.ts';
 import { isNBA, luxuryTax } from './cap.ts';
 import { startDraft, runDraft } from './draft.ts';
 import { startChampions } from './champions.ts';
@@ -25,6 +27,7 @@ export const FOCUS: Record<Focus, Attribute[]> = {
 export interface Injury { rounds: number; name: string; knock: boolean; playHurt?: boolean }
 export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string; defender?: string; five?: string[] }
 export interface Career {
+  /** Levels of the buildings you have paid for. */ facilities?: Partial<Record<Facility, number>>;
   /** NBA: the salary cap, and the year the mid-level exception was last used. */ cap?: number; midLevel?: number;
   year: number; injuries: Record<string, Injury>; training: Focus; plans: Record<string, Focus>;
   history: Honour[]; totals: Record<string, { name: string; seasons: number; games: number; pts: number }>;
@@ -92,7 +95,7 @@ export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
     const p = M.findPlayer(s, id);
     if (!p || (inj[id] && !hurtBefore.has(id))) continue;
     const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / (isNBA(s) ? 40 : 22)) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1)
-      * (M.clubOf(s, id)?.id === s.club ? 1 - edge(s, 'physio') : 1);
+      * (M.clubOf(s, id)?.id === s.club ? (1 - edge(s, 'physio')) * (1 - facility(s, 'medical') * 0.12) : 1);
     if (rng.chance(risk)) {
       const [, lo, hi, name] = rng.weighted(INJURIES, x => (hurtBefore.has(id) && x[0] === 45 ? 0 : x[0]));
       const faster = M.clubOf(s, id)?.id === s.club && staff(s).physio.rating >= 75 && lo >= 2 ? 1 : 0;
@@ -119,7 +122,7 @@ export function develop(s: Season, share: number, rng: Rng) {
     const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
     const room = p.hidden.potential - before;
     const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
-    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) : 1;
+    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) : 1;
     const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching : 0;
     const decline = p.age >= 31 ? (p.age - 30) * 0.8 : 0;
     for (const a of ATTRIBUTES) {
@@ -166,6 +169,7 @@ export function startOffseason(s: Season) {
   const awards = seasonAwards(s);
   k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place, ...awards });
   recordSeason(s);
+  const europe = e.fired ? undefined : qualify(s);
   const tax = isNBA(s) && !e.fired ? luxuryTax(s) : 0;
   if (tax) M.book(s, 'Luxury tax', -tax);
 
@@ -185,6 +189,7 @@ export function startOffseason(s: Season) {
   if (euro) k.report.push(`You won the ${s.ec?.champion === s.club ? 'EuroCup' : 'Champions League'}.`);
   s.stage = 'offseason'; s.round = 1; s.slot = 'el';
 
+  if (europe) k.report.push(europe);
   if (tax) k.report.push(`You paid ${M.money(tax)} of luxury tax.`);
 
   const growth = develop(s, k.developedHalf ? 0.6 : 1, rng);
@@ -258,7 +263,7 @@ export function takeJob(s: Season, clubId: string) {
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
-  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined });
+  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined, facilities: undefined });
   s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 
