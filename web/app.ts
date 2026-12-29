@@ -26,7 +26,7 @@ import { ROLES, roleFit, type Role } from '../src/engine/roles.ts';
 import { ATTRIBUTES, type Database, type MatchResult, type Player, type TeamResult, type Tactics } from '../src/engine/types.ts';
 
 const base = data as Database, KEY = 'bm-save-1', NAMES = 'bm-names-1';
-let pack: N.NamePack | undefined, db = base, naming = false, nameNote: string[] = [];
+let pack: N.NamePack | undefined, db = base, screen: 'menu'|'clubs'|'game' = 'menu', naming = false, nameNote: string[] = [];
 try { const raw = localStorage.getItem(NAMES); if (raw) { pack = JSON.parse(raw); db = N.namedDatabase(base, pack); } } catch { /* use the default names */ }
 function setNames(next?: N.NamePack) {
   pack = next; db = N.namedDatabase(base, pack);
@@ -578,12 +578,24 @@ function advance(to: string) {
 }
 if (season?.live) { coach = liveMatch(season); if (!coach) delete season.live; }
 
+function menu() {
+  const mine = season && club(season.club);
+  return `<div class="start"><div class="title"><span class="ball"></span><h1>Basketball Manager</h1><p>Run a club, coach the games, build a dynasty.</p></div><div class="choices">`
+    + (season && mine ? `<button data-act="resume">Continue<small>${esc(mine.name)} · ${esc(stageName(season))}</small></button>` : '')
+    + `<button class="${season ? 'ghost' : ''}" data-act="newgame">New career</button><button class="ghost" data-act="names">Custom names</button></div></div>`;
+}
+
 function render() {
   app.classList.remove('shell');
-  if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
+  if (screen === 'game' && season?.live && coach) {
+    const html = liveScreen(season, coach.match.view(), coach.side), cut = html.indexOf('<div class="seg"');
+    app.innerHTML = `<div class="livecols"><div>${html.slice(0, cut)}</div><div>${html.slice(cut)}</div></div>`;
+    return;
+  }
   if (naming) { app.innerHTML = names(); return; }
-  if (!season) {
-    app.innerHTML = `<h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.ec)], ['Champions League, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.cl)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}<p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
+  if (screen === 'menu') { app.innerHTML = menu(); return; }
+  if (screen === 'clubs' || !season) {
+    app.innerHTML = `<button class="ghost back" data-act="menu">← Main menu</button><h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.ec)], ['Champions League, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.cl)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}`;
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
@@ -597,10 +609,10 @@ function render() {
   const date = g ? `${dayName(gameDate(season, season.slot ?? 'el', g))} · next: ${club(g.home === season.club ? g.away : g.home).short}` : stageName(season);
   app.classList.add('shell');
   app.innerHTML = `<header class="top" style="--club:${mine.color}">${badge(mine.id)}<div><b>${esc(mine.name)}</b><small>${esc(date)}</small></div>${onward}</header>`
-    + `<nav>${Object.keys(labels).map(k => item(k, main.includes(k) ? '' : 'more')).join('')}<button class="phone" data-more="1"${!main.includes(tab) ? ' aria-current="page"' : ''} aria-expanded="${more}">More</button></nav>`
-    + (more ? `<div class="sheet">${Object.keys(labels).filter(k => !main.includes(k)).map(k => item(k)).join('')}</div>` : '') + `<div class="page">`
+    + `<nav>${Object.keys(labels).map(k => item(k, main.includes(k) ? '' : 'more')).join('')}<button class="phone" data-more="1"${!main.includes(tab) ? ' aria-current="page"' : ''} aria-expanded="${more}">More</button><button class="more" data-act="menu">Main menu</button></nav>`
+    + (more ? `<div class="sheet">${Object.keys(labels).filter(k => !main.includes(k)).map(k => item(k)).join('')}<button data-act="menu">Main menu</button></div>` : '') + `<div class="page">`
     + (note ? `<p class="warn">${note}</p>` : '') + (p ? player(season, p) : views[tab as keyof typeof views](season))
-    + (tab === 'home' && !p ? `<p class="quit"><button class="ghost" data-act="names">Custom names</button><button class="ghost" data-act="restart">Quit and start over</button></p>` : '') + `</div>`;
+    + `</div>`;
 }
 
 let confirmQuit = false;
@@ -608,6 +620,11 @@ app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
   if (b.dataset.more) { more = !more; render(); return; }
+  if (act === 'menu' || act === 'newgame' || act === 'resume') {
+    screen = act === 'menu' ? 'menu' : act === 'newgame' ? 'clubs' : 'game';
+    more = false; confirmQuit = false; open = undefined; flash = ''; render(); scrollTo(0, 0); return;
+  }
+  if (pick && season && !season.economy.fired && b.dataset.sure === undefined) { b.dataset.sure = ''; b.textContent = 'Tap again to replace your career'; return; }
   if (to || who || act === 'next' || act === 'offseason') window.scrollTo(0, 0);
   if (to) more = false;
   if (section) { const [key, id] = section.split(':'); sub[key] = id; render(); return; }
@@ -655,13 +672,11 @@ app.addEventListener('click', e => {
   }
   if (who && season) { open = who; more = false; flash = ''; sub.player = 'ratings'; offerRole = 'rotation'; render(); scrollTo(0, 0); return; }
   if (to || act === 'back') { open = undefined; flash = ''; }
-  if (pick) { season = newSeason(db, pick, (Math.random() * 2 ** 31) | 0); last = undefined; tab = 'home'; }
+  if (pick) { season = newSeason(db, pick, (Math.random() * 2 ** 31) | 0); last = undefined; coach = undefined; tab = 'home'; screen = 'game'; }
   else if (to) tab = to;
   else if (act === 'back') { render(); return; }
   else if (!season) return;
-  else if (act === 'restart') {
-    if (!confirmQuit) { confirmQuit = true; b.textContent = 'Tap again to delete this season'; return; }
-    season = undefined; last = undefined;
+  else if (act === 'restart') { screen = 'clubs'; scrollTo(0, 0);
   } else if (act === 'offseason') { flash = ''; C.startOffseason(season); }
   else if (act === 'next') { flash = ''; if (C.startNextSeason(season, db)) last = undefined; }
   else if (act === 'hurt' && open) { const i = season.career.injuries[open]; if (i?.knock) i.playHurt = !i.playHurt; }
@@ -753,4 +768,5 @@ app.addEventListener('change', e => {
   else return;
   save(); render();
 });
+document.getElementById('portrait')?.addEventListener('click', () => document.body.classList.add('portrait-ok'));
 render();

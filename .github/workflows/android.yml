@@ -34,6 +34,11 @@ jobs:
       - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - run: npm run tauri -- android init --ci
       - run: npm run tauri -- icon src-tauri/icons/icon.png
+      - name: Play in landscape
+        run: |
+          manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:name=".MainActivity"/android:screenOrientation="sensorLandscape" &/' "$manifest"
+          grep -q sensorLandscape "$manifest"
       - run: cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/com/ernass/basketballmanager/MainActivity.kt
       - run: npm run tauri -- android build --apk --debug --target aarch64
       - name: Name the app file
