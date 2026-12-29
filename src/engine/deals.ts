@@ -1,3 +1,4 @@
+import { isNBA } from './cap.ts';
 // Loans, bids for your players, playoff bonuses, NBA exit clauses and friendlies.
 import { Rng } from './rng.ts';
 import { simulateMatch } from './match.ts';
@@ -23,6 +24,7 @@ export const loanedOut = (s: Season) => s.world.clubs.filter(c => c.id !== s.clu
 
 export function loanOut(s: Season, id: string): M.Reply {
   const c = s.economy.contracts[id], p = M.findPlayer(s, id);
+  if (isNBA(s)) return no('NBA clubs do not loan players out.');
   if (!p || M.clubOf(s, id)?.id !== s.club) return no('Not your player.');
   if (!loanWindow(s)) return no('Loans can only be agreed while the window is open during the season.');
   if (c.loan) return no(`${p.name} is here on loan himself.`);
@@ -39,6 +41,7 @@ export function loanOut(s: Season, id: string): M.Reply {
 
 export function loanIn(s: Season, id: string): M.Reply {
   const p = M.findPlayer(s, id), from = M.clubOf(s, id), c = s.economy.contracts[id];
+  if (isNBA(s)) return no('NBA clubs do not take players on loan.');
   if (!p || !from || from.id === s.club) return no('You can only borrow players from other clubs.');
   if (!loanWindow(s)) return no('Loans can only be agreed while the window is open during the season.');
   if (c.loan) return no(`${p.name} is already on loan.`);

@@ -1,3 +1,5 @@
+import { isNBA, luxuryTax } from './cap.ts';
+import { startDraft, runDraft } from './draft.ts';
 import { startChampions } from './champions.ts';
 import type { Database } from './types.ts';
 import { returnLoans, nbaExits, makeBid } from './deals.ts';
@@ -23,6 +25,7 @@ export const FOCUS: Record<Focus, Attribute[]> = {
 export interface Injury { rounds: number; name: string; knock: boolean; playHurt?: boolean }
 export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string; defender?: string; five?: string[] }
 export interface Career {
+  /** NBA: the salary cap, and the year the mid-level exception was last used. */ cap?: number; midLevel?: number;
   year: number; injuries: Record<string, Injury>; training: Focus; plans: Record<string, Focus>;
   history: Honour[]; totals: Record<string, { name: string; seasons: number; games: number; pts: number }>;
   hall: { name: string; games: number; pts: number }[];
@@ -68,7 +71,7 @@ export function matchSquad(s: Season, club: Club): { club: Club; lineup?: Lineup
   for (const p of bench) if (starters.length < 5 && !starters.includes(p.id)) starters.push(p.id);
   for (const p of bench) {
     if (missing <= 0) break;
-    const add = Math.min(missing, Math.max(0, 30 - (minutes[p.id] ?? 0)), 14);
+    const add = Math.min(missing, Math.max(0, (isNBA(s) ? 36 : 30) - (minutes[p.id] ?? 0)), 14);
     minutes[p.id] = (minutes[p.id] ?? 0) + add; missing -= add;
   }
   return { club: view, lineup: { starters, minutes } };
@@ -88,7 +91,7 @@ export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
   for (const { id, minutes } of played) {
     const p = M.findPlayer(s, id);
     if (!p || (inj[id] && !hurtBefore.has(id))) continue;
-    const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / 22) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1)
+    const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / (isNBA(s) ? 40 : 22)) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1)
       * (M.clubOf(s, id)?.id === s.club ? 1 - edge(s, 'physio') : 1);
     if (rng.chance(risk)) {
       const [, lo, hi, name] = rng.weighted(INJURIES, x => (hurtBefore.has(id) && x[0] === 45 ? 0 : x[0]));
@@ -163,6 +166,8 @@ export function startOffseason(s: Season) {
   const awards = seasonAwards(s);
   k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place, ...awards });
   recordSeason(s);
+  const tax = isNBA(s) && !e.fired ? luxuryTax(s) : 0;
+  if (tax) M.book(s, 'Luxury tax', -tax);
 
   for (const p of M.roster(s)) {
     const t = allStats(s)[p.id]; if (!t) continue;
@@ -179,6 +184,8 @@ export function startOffseason(s: Season) {
   if (cupWin) k.report.push(`You won the ${home(s).cup}.`);
   if (euro) k.report.push(`You won the ${s.ec?.champion === s.club ? 'EuroCup' : 'Champions League'}.`);
   s.stage = 'offseason'; s.round = 1; s.slot = 'el';
+
+  if (tax) k.report.push(`You paid ${M.money(tax)} of luxury tax.`);
 
   const growth = develop(s, k.developedHalf ? 0.6 : 1, rng);
   if (growth.length) k.report.push(`Training: ${growth.slice(0, 3).map(x => `${x.name} ${x.change > 0 ? '+' : ''}${x.change}`).join(', ')}; biggest drop ${growth.at(-1)!.name} ${growth.at(-1)!.change}.`);
@@ -233,7 +240,8 @@ export function startOffseason(s: Season) {
   k.report.push(`New salary budget: ${M.money(e.salaryBudget)}.`);
 
   e.bids = [];
-  makeBid(s, rng, 0.7);
+  if (!isNBA(s)) makeBid(s, rng, 0.7);
+  startDraft(s);
   M.fixLineup(s);
   const strength = s.world.clubs.find(c => c.id === s.club)!.strength;
   k.offers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && (e.fired ? c.strength <= strength : c.strength > strength && c.strength <= 58 + k.reputation * 0.3))
@@ -246,6 +254,7 @@ export function takeJob(s: Season, clubId: string) {
   // The old club looks after its own expiring contracts.
   for (const p of M.roster(s)) if (s.economy.contracts[p.id].years <= 0) s.economy.contracts[p.id] = { salary: M.value(p), years: 1 };
   s.club = clubId;
+  runDraft(s);
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
@@ -270,6 +279,8 @@ export function startNextSeason(s: Season, db?: Database): boolean {
   if (s.stage !== 'offseason' || s.economy.fired) return false;
   const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
   if (db) joinLeague(s, db);
+  runDraft(s, true);
+  delete s.draft;
   for (const p of [...M.roster(s)]) if (e.contracts[p.id].years <= 0) M.move(s, p.id, undefined);
   academyDeadline(s);
   const order = [...s.world.clubs].sort((a, b) => b.strength - a.strength);

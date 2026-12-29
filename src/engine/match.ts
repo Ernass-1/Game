@@ -27,6 +27,9 @@ export interface LiveView {
     players: (Line & { energy: number; on: boolean })[] }[];
 }
 
+/** NBA games have four quarters of twelve minutes; everyone else plays tens. */
+export const gameMinutes = (c: Club) => (c.nat === 'nba' ? 48 : 40);
+const LONG_TARGETS = [35, 34, 33, 32, 31, 18, 17, 16, 14, 10, 0, 0];
 const MIN_TARGETS = [29, 28, 28, 27, 26, 15, 15, 13, 12, 7, 0, 0];
 const overall = (p: Player) => Object.values(p.ratings).reduce((a, b) => a + b, 0);
 
@@ -37,14 +40,14 @@ export function defaultLineup(club: Club): Lineup {
   const sorted = [...club.players].sort((a, b) => overall(b) - overall(a));
   const starters = (['PG','SG','SF','PF','C'] as const).map(pos => sorted.find(p => p.pos === pos)).filter((p): p is Player => !!p);
   const order = [...starters, ...sorted.filter(p => !starters.includes(p))];
-  return { starters: order.slice(0, 5).map(p => p.id), minutes: Object.fromEntries(order.map((p, i) => [p.id, MIN_TARGETS[i] ?? 0])) };
+  return { starters: order.slice(0, 5).map(p => p.id), minutes: Object.fromEntries(order.map((p, i) => [p.id, (club.nat === 'nba' ? LONG_TARGETS : MIN_TARGETS)[i] ?? 0])) };
 }
 
-function makeSide(club: Club, tac: Tactics, rng: Rng, lineup = defaultLineup(club)): Side {
+function makeSide(club: Club, tac: Tactics, rng: Rng, lineup = defaultLineup(club), length = 40): Side {
   const first = new Set(lineup.starters);
   const order = [...club.players].sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || (lineup.minutes[b.id] ?? 0) - (lineup.minutes[a.id] ?? 0));
   const squad = order.map((p, i): P => ({
-    p, energy: 100, on: i < 5, target: (lineup.minutes[p.id] ?? 0) * 60, form: rng.normal(0, (110 - p.hidden.consistency) / 14),
+    p, energy: 100, on: i < 5, target: (lineup.minutes[p.id] ?? 0) * 60 * length / gameMinutes(club), form: rng.normal(0, (110 - p.hidden.consistency) / 14),
     line: { id:p.id, name:p.name, pos:p.pos, sec:0, pts:0, m2:0,a2:0,m3:0,a3:0,ftm:0,fta:0, oreb:0,dreb:0,ast:0,stl:0,blk:0,tov:0,pf:0 },
   }));
   return { club, tac, squad, score: 0, quarters: [], fouls: 0, manual: false, boost: 0, boostLeft: 0, timeouts: 0, lateTimeouts: 0, matchups: {}, double: '', goTo: '', fouling: true };
@@ -65,10 +68,12 @@ export function simulateMatch(homeClub: Club, awayClub: Club, opts: Options): Ma
 export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   for (const c of [homeClub, awayClub]) if (c.players.length < 5) throw new Error(`${c.name} needs at least 5 players`);
   const rng = new Rng(opts.seed);
-  const sides: [Side, Side] = [makeSide(homeClub, opts.home ?? DEFAULT_TACTICS, rng, opts.homeLineup), makeSide(awayClub, opts.away ?? DEFAULT_TACTICS, rng, opts.awayLineup)];
+  const long = gameMinutes(homeClub) === 48 && gameMinutes(awayClub) === 48;
+  const quarter = long ? 720 : 600, foulLimit = long ? 6 : 5;
+  const sides: [Side, Side] = [makeSide(homeClub, opts.home ?? DEFAULT_TACTICS, rng, opts.homeLineup, quarter / 15), makeSide(awayClub, opts.away ?? DEFAULT_TACTICS, rng, opts.awayLineup, quarter / 15)];
   for (const [i, roles] of [opts.homeRoles, opts.awayRoles].entries()) for (const x of sides[i].squad) x.role = roles?.[x.p.id];
   const events: Event[] = [];
-  let period = 1, clock = 600, offense: 0|1 = rng.chance(0.5) ? 0 : 1;
+  let period = 1, clock = quarter, offense: 0|1 = rng.chance(0.5) ? 0 : 1;
 
   const NATURAL = { usage: 1, pass: 1, three: 1, drive: 1, post: 1 };
   const spec = (x: P) => (x.role ? ROLES[x.role] : NATURAL);
@@ -80,18 +85,18 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   const score = (s: 0|1, x: P, pts: number) => { sides[s].score += pts; sides[s].quarters[period - 1] += pts; x.line.pts += pts; };
 
   function substitute() {
-    const length = period > 4 ? 300 : 600;
-    const elapsed = period > 4 ? 2400 : (period - 1) * 600 + (length - clock);
+    const length = period > 4 ? 300 : quarter;
+    const elapsed = period > 4 ? 4 * quarter : (period - 1) * quarter + (length - clock);
     const closing = period >= 4 && clock < 240;
     for (const s of sides) {
-      const fouledOut = (x: P) => x.line.pf >= 5;
+      const fouledOut = (x: P) => x.line.pf >= foulLimit;
       // Higher need = should be on court now.
       const need = (x: P) => {
         if (fouledOut(x)) return -1e9;
         // A player given no minutes only comes on when nobody else can.
         if (closing) return overall(x.p) / 25 * 10 + x.energy + (x.target > 1200 ? 100 : 0) - (x.target ? 0 : 1e6);
-        const behind = x.target * Math.min(1, elapsed / 2400) - x.line.sec;
-        const foulTrouble = period < 4 && x.line.pf >= period + 1 ? 300 : 0;
+        const behind = x.target * Math.min(1, elapsed / (4 * quarter)) - x.line.sec;
+        const foulTrouble = period < 4 && x.line.pf >= period + (long ? 2 : 1) ? 300 : 0;
         return behind + (x.energy - 75) * 6 + (x.target ? 0 : -1e6) - foulTrouble + (x.on ? 90 : 0);
       };
       if (s.manual) {
@@ -116,9 +121,9 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   }
 
   function foul(s: 0|1): P {
-    const x = rng.weighted(on(s), q => (130 - q.p.ratings.defIQ) * (q.line.pf >= 4 ? 0.4 : 1));
+    const x = rng.weighted(on(s), q => (130 - q.p.ratings.defIQ) * (q.line.pf >= foulLimit - 1 ? 0.4 : 1));
     x.line.pf++; sides[s].fouls++;
-    if (x.line.pf === 5) log(s, `${x.p.name} fouls out`);
+    if (x.line.pf === foulLimit) log(s, `${x.p.name} fouls out`);
     return x;
   }
 
@@ -259,7 +264,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       if (period === 3) { s.timeouts = 3; s.lateTimeouts = 0; }
       if (period > 4) s.timeouts = 1;
     }
-    clock = period <= 4 ? 600 : 300;
+    clock = period <= 4 ? quarter : 300;
     for (const s of sides) for (const x of s.squad) x.energy = Math.min(100, x.energy + (period === 3 ? 30 : 10));
     second = false; substitute();
   }
@@ -322,8 +327,8 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const s = sides[side], other = sides[(1 - side) as 0|1];
     const mine = (id: string) => s.squad.some(x => x.p.id === id), theirs = (id: string) => other.squad.some(x => x.p.id === id);
     if (c.t === 'five') {
-      const five = s.squad.filter(x => c.ids.includes(x.p.id) && x.line.pf < 5);
-      if (five.length !== Math.min(5, s.squad.filter(x => x.line.pf < 5).length)) return false;
+      const five = s.squad.filter(x => c.ids.includes(x.p.id) && x.line.pf < foulLimit);
+      if (five.length !== Math.min(5, s.squad.filter(x => x.line.pf < foulLimit).length)) return false;
       s.manual = true;
       for (const x of s.squad) x.on = five.includes(x);
     } else if (c.t === 'auto') { s.manual = false; substitute(); }

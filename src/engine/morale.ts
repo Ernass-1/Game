@@ -1,3 +1,4 @@
+import { isNBA } from './cap.ts';
 // How your players feel: playing time against what they expect, results, promises and leaders.
 import { overall, roster, findPlayer, type Role, type Reply } from './market.ts';
 import { edge } from './staff.ts';
@@ -22,7 +23,9 @@ export function roleOf(s: Season, p: Player): Role {
   const better = roster(s).filter(x => x.id !== p.id && overall(x) > overall(p)).length;
   return better < 2 ? 'star' : better < 5 ? 'starter' : better < 9 ? 'rotation' : 'bench';
 }
-export const recentMinutes = (s: Season, p: Player) => s.career.recent?.[p.id] ?? EXPECTED[roleOf(s, p)];
+/** Longer NBA games mean more minutes for the same role. */
+export const expectedMinutes = (s: Season, p: Player) => EXPECTED[roleOf(s, p)] * (isNBA(s) ? 1.2 : 1);
+export const recentMinutes = (s: Season, p: Player) => s.career.recent?.[p.id] ?? expectedMinutes(s, p);
 
 /** The most respected voice in the dressing room. */
 export const leader = (s: Season): Player | undefined => [...roster(s)].sort((a, b) => b.ratings.leadership - a.ratings.leadership)[0];
@@ -37,7 +40,7 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
   for (const p of roster(s)) {
     if (talked[p.id] && --talked[p.id] <= 0) delete talked[p.id];
     if (k.injuries[p.id]) continue; // nobody complains about minutes from the treatment table
-    const minutes = (mine.lines.find(l => l.id === p.id)?.sec ?? 0) / 60, expected = EXPECTED[roleOf(s, p)];
+    const minutes = (mine.lines.find(l => l.id === p.id)?.sec ?? 0) / 60, expected = expectedMinutes(s, p);
     const average = (recent[p.id] = recentMinutes(s, p) * 0.75 + minutes * 0.25);
     const before = morale(s, p.id), short = expected - average;
     let change = won ? 0.6 : -0.6;
@@ -65,7 +68,7 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
 /** Players who are waiting to speak to you. */
 export const complaints = (s: Season) => roster(s).filter(p => morale(s, p.id) < UNHAPPY && canTalk(s, p));
 export const canTalk = (s: Season, p: Player) => morale(s, p.id) < 55 && !s.career.promises?.[p.id] && !s.career.talked?.[p.id];
-export const promisedMinutes = (s: Season, p: Player) => Math.max(12, EXPECTED[roleOf(s, p)]);
+export const promisedMinutes = (s: Season, p: Player) => Math.max(12, Math.round(expectedMinutes(s, p)));
 
 export function talk(s: Season, id: string, how: 'promise'|'explain'): Reply {
   const p = findPlayer(s, id);

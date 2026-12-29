@@ -1,3 +1,4 @@
+import type { Draft } from './draft.ts';
 import { startChampions, championsPending, progressChampions } from './champions.ts';
 import { Rng } from './rng.ts';
 import { createMatch, defaultLineup, type Lineup, type Command, type Match } from './match.ts';
@@ -22,7 +23,7 @@ export interface Season {
   stage: Stage; round: number; games: Game[]; seeds: string[]; champion?: string;
   stats: Record<string, Totals>;
   /** Lithuanian league and cup. Missing in careers started before they were added. */
-  lt?: League; cup?: Cup; week?: number; slot?: Slot;
+  lt?: League; cup?: Cup; week?: number; slot?: Slot; /** The NBA draft, during the summer. */ draft?: Draft;
   /** The EuroCup, when enough of its clubs are in the game. */ ec?: League; /** The Champions League. */ cl?: League;
   /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */

@@ -1,3 +1,4 @@
+import { isNBA, room, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary } from './cap.ts';
 import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
 import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
@@ -162,12 +163,12 @@ export function fixLineup(s: Season) {
   let freed = 0;
   for (const id of Object.keys(l.minutes)) if (!ids.has(id)) { freed += l.minutes[id]; delete l.minutes[id]; }
   for (const p of players) l.minutes[p.id] ??= 0;
-  const best = [...players].sort((a, b) => overall(b) - overall(a));
+  const best = [...players].sort((a, b) => overall(b) - overall(a)), most = isNBA(s) ? 38 : 32;
   for (const p of best) if (l.starters.length < 5 && !l.starters.includes(p.id)) l.starters.push(p.id);
   while (freed > 0) {
-    const next = best.filter(p => l.minutes[p.id] < 32).sort((a, b) => l.minutes[b.id] - l.minutes[a.id])[0];
+    const next = best.filter(p => l.minutes[p.id] < most).sort((a, b) => l.minutes[b.id] - l.minutes[a.id])[0];
     if (!next) break;
-    const add = Math.min(freed, 32 - l.minutes[next.id]); l.minutes[next.id] += add; freed -= add;
+    const add = Math.min(freed, most - l.minutes[next.id]); l.minutes[next.id] += add; freed -= add;
   }
 }
 
@@ -213,7 +214,11 @@ export function offer(s: Season, id: string, salary: number, years: number, role
   }
   const counted = own && e.contracts[id].years > 0 ? e.contracts[id].salary : 0;
   const after = payroll(s) + salary - counted;
-  if (after > e.salaryBudget) return no(`The board refuses: salaries would be ${money(after)}, the budget is ${money(e.salaryBudget)}.`);
+  // In the NBA you may go over the cap to keep your own players, but new ones have to fit the rules.
+  const nbaClub = isNBA(s), how = nbaClub && !own ? room(s, salary) : 'cap';
+  if (!how) return no(`Over the salary cap of ${money(salaryCap(s))}. You can offer ${midLevelLeft(s) ? `up to ${money(midLevel(s))} with your mid-level exception` : `only the minimum, ${money(minimumSalary(s))}`}.`);
+  const limit = nbaClub ? Math.max(e.salaryBudget, Math.round(taxLine(s) * 1.15)) : e.salaryBudget;
+  if (after > limit && !(nbaClub && salary <= minimumSalary(s))) return no(`The board refuses: salaries would be ${money(after)}, the budget is ${money(limit)}.`);
   const want = asking(s, p, role) * (years === 3 && p.age < 25 ? 1.06 : years === 1 && p.age > 30 ? 1.05 : 1) * (wantsNba(p) && !nba ? 1.15 : nba ? 0.95 : 1);
   const worth = salary + bonus * 0.6; // a bonus is not certain money
   if (worth < want * 0.97 && wantsNba(p) && !nba && worth >= want / 1.15 * 0.97) return no(`${p.name} wants an NBA exit clause, or a lot more money.`);
@@ -222,6 +227,7 @@ export function offer(s: Season, id: string, salary: number, years: number, role
   if (own) { e.contracts[id] = contract; return { ok: true, text: `${p.name} signed a new contract.` }; }
   if (fee) book(s, `Buyout: ${p.name}`, -fee);
   move(s, id, s.club, contract);
+  if (how === 'mid-level') s.career.midLevel = s.career.year;
   delete e.knowledge[id];
   e.scouting = e.scouting.filter(x => x !== id);
   return { ok: true, text: `${p.name} has joined your club.` };
