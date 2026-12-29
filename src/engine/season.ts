@@ -1,3 +1,5 @@
+import { learn, type Knows } from './system.ts';
+import { edge } from './staff.ts';
 import type { Plan } from './match.ts';
 import type { Draft } from './draft.ts';
 import { startChampions, championsPending, progressChampions } from './champions.ts';
@@ -28,8 +30,8 @@ export interface Season {
   /** The EuroCup, when enough of its clubs are in the game. */ ec?: League; /** The Champions League. */ cl?: League;
   /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */
-  roles?: Record<string, Role>; /** Matchups and late-game orders set before a game. */ plan?: Plan;
-  live?: { v?: number /* 4: plans and computer styles */; at: number; actions: { at: number; cmd: Command }[] };
+  roles?: Record<string, Role>; /** How well your team knows each tactical choice. */ system?: Knows; /** Matchups and late-game orders set before a game. */ plan?: Plan;
+  live?: { v?: number /* 4: plans and computer styles, 5: learned systems */; at: number; actions: { at: number; cmd: Command }[] };
 }
 export interface Row { id: string; w: number; l: number; pf: number; pa: number }
 export const ROUNDS = 38;
@@ -180,6 +182,7 @@ function setup(s: Season, g: Game): Match {
     homeLineup: home.lineup, awayLineup: away.lineup,
     homeRoles: isHome ? s.roles : undefined, awayRoles: isAway ? s.roles : undefined,
     // A game saved half-way by the previous version must replay as it was played.
+    ...((!s.live || (s.live.v ?? 0) >= 5) && { homeKnows: isHome ? s.system ?? {} : undefined, awayKnows: isAway ? s.system ?? {} : undefined }),
     aiStyle: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 4,
     ...((!s.live || (s.live.v ?? 0) >= 4) && s.plan && { homePlan: isHome ? s.plan : undefined, awayPlan: isAway ? s.plan : undefined }),
     aiPress: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 3,
@@ -208,7 +211,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
     if (!m) { const match = setup(s, g); while (!match.done) match.step(); m = match.result(); }
     g.hs = m.teams[0].score; g.as = m.teams[1].score;
     if (s.week) g.week ??= s.week;
-    if (isHome || isAway) mine = m;
+    if (isHome || isAway) { mine = m; learn(s.system ??= {}, s.tactics, edge(s, 'assistant')); }
     for (const team of m.teams) for (const l of team.lines) {
       if (l.sec <= 0) continue;
       if (team.clubId === s.club && l.pts > (s.career.best?.pts ?? 0)) s.career.best = { name: l.name, pts: l.pts, year: s.career.year };

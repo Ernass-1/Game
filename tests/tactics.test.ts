@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { simulateMatch, createMatch } from '../src/engine/match.ts';
 import { DEFAULT_TACTICS, type Tactics, type TeamResult } from '../src/engine/types.ts';
+import * as Sys from '../src/engine/system.ts';
 
 const db = JSON.parse(readFileSync(new URL('../src/data/database.json', import.meta.url), 'utf8'));
 const [a, b] = db.clubs;
@@ -60,4 +61,21 @@ test('computer coaches choose plays and coverage', () => {
   }
   console.log([...plays].join(), '|', [...covers].join());
   assert.ok(plays.size >= 3 && covers.size >= 2);
+});
+
+test('a new system is learned by playing it, and the old one fades', () => {
+  const knows: Sys.Knows = {}, zone = { ...DEFAULT_TACTICS, defense: 'zone' as const };
+  assert.equal(Sys.drag(knows, DEFAULT_TACTICS, Sys.DEFENSE), 0);
+  assert.ok(Sys.drag(knows, zone, Sys.DEFENSE) > 0);
+  for (let i = 0; i < 5; i++) Sys.learn(knows, zone);
+  assert.equal(Sys.known(knows, 'defense', 'zone'), 100);
+  for (let i = 0; i < 40; i++) Sys.learn(knows, DEFAULT_TACTICS);
+  assert.equal(Sys.known(knows, 'defense', 'zone'), 40);
+  assert.equal(Sys.known(knows, 'defense', 'man'), 100);
+});
+
+test('playing something unfamiliar costs points', () => {
+  const tac = { ...DEFAULT_TACTICS, defense: 'zone' as const, play: 'pnr' as const, coverage: 'drop' as const };
+  const margin = (homeKnows?: Sys.Knows) => { let t = 0; for (let seed = 1; seed <= 600; seed++) { const r = simulateMatch(a, b, { seed, home: tac, homeKnows }); t += r.teams[0].score - r.teams[1].score; } return t / 600; };
+  assert.ok(margin() > margin({}) + 1);
 });

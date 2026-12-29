@@ -1,3 +1,4 @@
+import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
 import { Rng } from './rng.ts';
 import { ROLES, roleBonus, type Role } from './roles.ts';
 import { DEFAULT_TACTICS, type Attribute, type Club, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
@@ -56,7 +57,8 @@ function makeSide(club: Club, tac: Tactics, rng: Rng, lineup = defaultLineup(clu
 /** What a coach settles before the game; matchups and the double team only hold against that opponent. */
 export interface Plan { goTo?: string; fouling?: boolean; opponent?: string; matchups?: Record<string, string>; double?: string }
 
-export interface Options { homePlan?: Plan; awayPlan?: Plan; /** Computer coaches pick a game plan to suit their players. */ aiStyle?: boolean; seed: number; home?: Tactics; away?: Tactics; neutral?: boolean; log?: boolean; homeLineup?: Lineup; awayLineup?: Lineup;
+export interface Options { /** How well each side knows its choices; left out, it knows them all. */ homeKnows?: Knows; awayKnows?: Knows;
+  homePlan?: Plan; awayPlan?: Plan; /** Computer coaches pick a game plan to suit their players. */ aiStyle?: boolean; seed: number; home?: Tactics; away?: Tactics; neutral?: boolean; log?: boolean; homeLineup?: Lineup; awayLineup?: Lineup;
   homeRoles?: Record<string, Role>; awayRoles?: Record<string, Role>;
   /** Which sides are run by a coach who calls timeouts and adjusts tactics during the game. */
   ai?: [boolean, boolean]; /** Computer coaches may press. */ aiPress?: boolean }
@@ -276,6 +278,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     if (cover === 'trap') edge += 0.022 * k;
     if (press) edge += shot === 'rim' ? 0.06 : 0.008;
     edge -= hard * 0.013;
+    edge += drag(off === 0 ? opts.awayKnows : opts.homeKnows, d.tac, DEFENSE) - drag(off === 0 ? opts.homeKnows : opts.awayKnows, o.tac, OFFENSE);
     // Sending men to the offensive glass leaves you open the other way.
     edge += d.tac.glass === 'crash' ? 0.014 : d.tac.glass === 'back' ? -0.014 : 0;
 

@@ -260,6 +260,7 @@ export function takeJob(s: Season, clubId: string) {
   for (const p of M.roster(s)) if (s.economy.contracts[p.id].years <= 0) s.economy.contracts[p.id] = { salary: M.value(p), years: 1 };
   s.club = clubId;
   runDraft(s);
+  delete s.system;
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });

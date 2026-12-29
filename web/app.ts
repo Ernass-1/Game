@@ -1,3 +1,4 @@
+import * as Sys from '../src/engine/system.ts';
 import * as Fac from '../src/engine/facilities.ts';
 import { defaultLineup } from '../src/engine/match.ts';
 import * as Trade from '../src/engine/trade.ts';
@@ -103,6 +104,15 @@ const PLANS: Partial<Record<keyof Tactics, [string, [string, string][]]>> = {
   aggression: ['Aggressiveness', [['normal','Normal'],['hard','Physical'],['careful','Avoid fouls']]],
 };
 const plan = (key: keyof Tactics) => select(key, PLANS[key]![0], PLANS[key]![1]);
+/** How well the team knows what it is being asked to play. */
+function familiarity(s: Season) {
+  const knows = s.system ?? {}, tac = s.tactics;
+  const fresh = [...Sys.OFFENSE, ...Sys.DEFENSE].filter(c => Sys.known(knows, c, tac[c]) < 100)
+    .map(c => `${[...(PLANS[c]?.[1] ?? [])].find(o => o[0] === tac[c])?.[1] ?? words(tac[c] ?? Sys.PLAIN[c])}${c === 'pace' ? ' pace' : c === 'defense' ? ' defense' : ''} ${Sys.known(knows, c, tac[c])}%`);
+  return `<p><b>Team knows it:</b> offense ${Sys.learned(knows, tac, Sys.OFFENSE)}%, defense ${Sys.learned(knows, tac, Sys.DEFENSE)}%</p>`
+    + `<p><small>${fresh.length ? `Still learning: ${esc(fresh.join(', '))}. ` : ''}Each game with a choice teaches it; until then it costs you.</small></p>`;
+}
+
 /** Who to stop and who finishes, set ahead of the next game. */
 function planView(s: Season) {
   const g = myGame(s), plan = s.plan ?? {};
@@ -281,7 +291,7 @@ function team(s: Season) {
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
     + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(plan).join('')
-    + `</div><p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label></div>`;
+    + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label></div>`;
   if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p><div class="card grid">`
     + players.map(p => `<label>${esc(p.name)} · ${p.pos}<select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
       `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
@@ -621,7 +631,7 @@ app.addEventListener('click', e => {
   if (job && season) { C.takeJob(season, job); flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {
     if (season.lineup.starters.length !== 5) tab = 'team';
-    else { season.live = { v: 4, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
+    else { season.live = { v: 5, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
   if (season && b.dataset.draft !== undefined) { flash = draftPick(season, b.dataset.draft || undefined).text; save(); render(); return; }
