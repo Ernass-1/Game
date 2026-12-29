@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { simulateMatch } from '../src/engine/match.ts';
+import { simulateMatch, createMatch } from '../src/engine/match.ts';
 import { DEFAULT_TACTICS, type Tactics, type TeamResult } from '../src/engine/types.ts';
 
 const db = JSON.parse(readFileSync(new URL('../src/data/database.json', import.meta.url), 'utf8'));
@@ -41,4 +41,23 @@ test('no single choice wins games by itself', () => {
     console.log(JSON.stringify(e), gain.toFixed(1));
     assert.ok(Math.abs(gain) < 6, `${JSON.stringify(e)} ${gain.toFixed(1)}`);
   }
+});
+
+test('a plan set before the game is used, and only against that opponent', () => {
+  const guard = a.players[0].id, their = b.players[0].id;
+  const plan = { goTo: guard, fouling: false, opponent: b.id, matchups: { [their]: guard }, double: their };
+  const mine = createMatch(a, b, { seed: 1, homePlan: plan }).view().sides[0];
+  assert.equal(mine.goTo, guard); assert.equal(mine.fouling, false); assert.equal(mine.double, their); assert.equal(mine.matchups[their], guard);
+  const other = createMatch(a, b, { seed: 1, homePlan: { ...plan, opponent: 'someone-else' } }).view().sides[0];
+  assert.equal(other.double, ''); assert.deepEqual(other.matchups, {});
+});
+
+test('computer coaches choose plays and coverage', () => {
+  const plays = new Set<string>(), covers = new Set<string>();
+  for (let i = 0; i + 1 < db.clubs.length && i < 60; i += 2) {
+    const sides = createMatch(db.clubs[i], db.clubs[i + 1], { seed: i, ai: [true, true], aiStyle: true }).view().sides;
+    for (const x of sides) { plays.add(x.tactics.play!); covers.add(x.tactics.coverage!); }
+  }
+  console.log([...plays].join(), '|', [...covers].join());
+  assert.ok(plays.size >= 3 && covers.size >= 2);
 });

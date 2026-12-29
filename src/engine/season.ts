@@ -1,3 +1,4 @@
+import type { Plan } from './match.ts';
 import type { Draft } from './draft.ts';
 import { startChampions, championsPending, progressChampions } from './champions.ts';
 import { Rng } from './rng.ts';
@@ -27,8 +28,8 @@ export interface Season {
   /** The EuroCup, when enough of its clubs are in the game. */ ec?: League; /** The Champions League. */ cl?: League;
   /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */
-  roles?: Record<string, Role>;
-  live?: { v?: number; at: number; actions: { at: number; cmd: Command }[] };
+  roles?: Record<string, Role>; /** Matchups and late-game orders set before a game. */ plan?: Plan;
+  live?: { v?: number /* 4: plans and computer styles */; at: number; actions: { at: number; cmd: Command }[] };
 }
 export interface Row { id: string; w: number; l: number; pf: number; pa: number }
 export const ROUNDS = 38;
@@ -179,6 +180,8 @@ function setup(s: Season, g: Game): Match {
     homeLineup: home.lineup, awayLineup: away.lineup,
     homeRoles: isHome ? s.roles : undefined, awayRoles: isAway ? s.roles : undefined,
     // A game saved half-way by the previous version must replay as it was played.
+    aiStyle: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 4,
+    ...((!s.live || (s.live.v ?? 0) >= 4) && s.plan && { homePlan: isHome ? s.plan : undefined, awayPlan: isAway ? s.plan : undefined }),
     aiPress: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 3,
     ai: s.live && !s.live.v && (isHome || isAway) ? undefined : [!isHome, !isAway],
   });

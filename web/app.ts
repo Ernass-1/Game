@@ -1,3 +1,4 @@
+import { defaultLineup } from '../src/engine/match.ts';
 import * as Trade from '../src/engine/trade.ts';
 import { gameMinutes } from '../src/engine/match.ts';
 import { isNBA, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary, luxuryTax } from '../src/engine/cap.ts';
@@ -101,6 +102,30 @@ const PLANS: Partial<Record<keyof Tactics, [string, [string, string][]]>> = {
   aggression: ['Aggressiveness', [['normal','Normal'],['hard','Physical'],['careful','Avoid fouls']]],
 };
 const plan = (key: keyof Tactics) => select(key, PLANS[key]![0], PLANS[key]![1]);
+/** Who to stop and who finishes, set ahead of the next game. */
+function planView(s: Season) {
+  const g = myGame(s), plan = s.plan ?? {};
+  const mine = C.matchSquad(s, s.world.clubs.find(c => c.id === s.club)!).club.players;
+  const item = (value: string, label: string, chosen: string) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${esc(label)}</option>`;
+  let html = `<div class="card"><h2>Next game${g ? `: ${esc(s.world.clubs.find(c => c.id === (g.home === s.club ? g.away : g.home))!.name)}` : ''}</h2>`
+    + `<label>Go-to player in a close finish<select data-plan="goTo">${item('', 'Nobody in particular', plan.goTo ?? '')}${mine.map(p => item(p.id, p.name, plan.goTo ?? '')).join('')}</select></label>`
+    + `<label class="check"><input type="checkbox" data-plan="fouling"${plan.fouling ?? true ? ' checked' : ''}> Foul late when trailing</label>`;
+  if (!g) return html + '</div>';
+  const squad = C.matchSquad(s, s.world.clubs.find(c => c.id === (g.home === s.club ? g.away : g.home))!);
+  const current = plan.opponent === squad.club.id ? plan : {};
+  const five = (squad.lineup ?? defaultLineup(squad.club)).starters.map(id => squad.club.players.find(p => p.id === id)!).filter(p => !!p);
+  html += `<label>Double-team<select data-plan="double">${item('', 'Nobody', current.double ?? '')}${five.map(p => item(p.id, `${p.name} (${overall(p)})`, current.double ?? '')).join('')}</select></label>`;
+  return html + `<details data-panel="matchups"><summary>Matchups</summary>` + five.map(p => `<label>${esc(p.name)} · ${p.pos} · ${overall(p)}<select data-preguard="${p.id}">${item('', 'Same position', current.matchups?.[p.id] ?? '')}${mine.map(m => item(m.id, `${m.name} (${m.pos})`, current.matchups?.[p.id] ?? '')).join('')}</select></label>`).join('') + `</details></div>`;
+}
+
+/** Saves a pre-game order, dropping matchups meant for an earlier opponent. */
+function setPlan(s: Season, change: (plan: NonNullable<Season['plan']>) => void) {
+  const g = myGame(s), plan = (s.plan ??= {});
+  const opponent = g && (g.home === s.club ? g.away : g.home);
+  if (opponent && plan.opponent !== opponent) Object.assign(plan, { opponent, matchups: {}, double: '' });
+  change(plan);
+}
+
 const myGame = (s: Season) => pending(s).find(g => g.home === s.club || g.away === s.club);
 /** True while the user's club can still play again. */
 
@@ -250,7 +275,7 @@ function team(s: Season) {
   const away = D.loanedOut(s), youthTeam = !isNBA(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', ...(youthTeam ? ['academy'] : [])]);
   const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ...(youthTeam ? [['academy', 'Youth'] as [string, string]] : [])]);
   if (view === 'academy') return top + youthView(s);
-  if (view === 'tactics') return top + `<div class="card"><h2>Game plan</h2><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">`
+  if (view === 'tactics') return top + planView(s) + `<div class="card"><h2>Game plan</h2><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">`
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
@@ -592,7 +617,7 @@ app.addEventListener('click', e => {
   if (job && season) { C.takeJob(season, job); flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {
     if (season.lineup.starters.length !== 5) tab = 'team';
-    else { season.live = { v: 3, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
+    else { season.live = { v: 4, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
   if (season && b.dataset.draft !== undefined) { flash = draftPick(season, b.dataset.draft || undefined).text; save(); render(); return; }
@@ -681,6 +706,16 @@ app.addEventListener('change', e => {
   if (el.dataset.role) {
     const roles = (season.roles ??= {});
     if (el.value) roles[el.dataset.role] = el.value as Role; else delete roles[el.dataset.role];
+    save(); render(); return;
+  }
+  if (el.dataset.plan || el.dataset.preguard) {
+    const key = el.dataset.plan, guard = el.dataset.preguard;
+    setPlan(season, plan => {
+      if (guard) { const list = (plan.matchups ??= {}); if (el.value) list[guard] = el.value; else delete list[guard]; }
+      else if (key === 'fouling') plan.fouling = (el as HTMLInputElement).checked;
+      else if (key === 'goTo') plan.goTo = el.value;
+      else plan.double = el.value;
+    });
     save(); render(); return;
   }
   const { tactic, start, min } = el.dataset;

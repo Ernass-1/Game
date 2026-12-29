@@ -53,7 +53,10 @@ function makeSide(club: Club, tac: Tactics, rng: Rng, lineup = defaultLineup(clu
   return { club, tac, squad, score: 0, quarters: [], fouls: 0, manual: false, boost: 0, boostLeft: 0, timeouts: 0, lateTimeouts: 0, matchups: {}, double: '', goTo: '', fouling: true };
 }
 
-export interface Options { seed: number; home?: Tactics; away?: Tactics; neutral?: boolean; log?: boolean; homeLineup?: Lineup; awayLineup?: Lineup;
+/** What a coach settles before the game; matchups and the double team only hold against that opponent. */
+export interface Plan { goTo?: string; fouling?: boolean; opponent?: string; matchups?: Record<string, string>; double?: string }
+
+export interface Options { homePlan?: Plan; awayPlan?: Plan; /** Computer coaches pick a game plan to suit their players. */ aiStyle?: boolean; seed: number; home?: Tactics; away?: Tactics; neutral?: boolean; log?: boolean; homeLineup?: Lineup; awayLineup?: Lineup;
   homeRoles?: Record<string, Role>; awayRoles?: Record<string, Role>;
   /** Which sides are run by a coach who calls timeouts and adjusts tactics during the game. */
   ai?: [boolean, boolean]; /** Computer coaches may press. */ aiPress?: boolean }
@@ -151,6 +154,30 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       default: return 74;
     }
   }
+
+  for (const i of [0, 1] as const) {
+    const plan = i === 0 ? opts.homePlan : opts.awayPlan, side = sides[i];
+    if (!plan) continue;
+    side.goTo = plan.goTo ?? '';
+    side.fouling = plan.fouling ?? true;
+    if (plan.opponent === sides[1 - i].club.id) { side.matchups = { ...plan.matchups }; side.double = plan.double ?? ''; }
+  }
+
+  const computer = (i: 0|1) => !!(opts.aiStyle && opts.ai?.[i]);
+  // Computer coaches run the play their five suit best, if any suits them well enough.
+  for (const i of [0, 1] as const) {
+    if (!computer(i)) continue;
+    const tac = sides[i].tac;
+    const best = (['pnr','iso','post','offball'] as const).map(play => { sides[i].tac = { ...tac, play }; return { play, fit: playFit(i) }; }).sort((a, b) => b.fit - a.fit)[0];
+    sides[i].tac = { ...tac, play: best.fit >= 80 ? best.play : 'motion' };
+  }
+  /** Against the pick and roll: hedge when their ball handlers can shoot, otherwise drop. */
+  const coverAgainst = (i: 0|1): NonNullable<Tactics['coverage']> => {
+    if (sides[1 - i].tac.play !== 'pnr') return 'normal';
+    const shooting = Math.max(...on((1 - i) as 0|1).filter(q => q.p.pos === 'PG' || q.p.pos === 'SG').map(q => q.p.ratings.threePoint), 0);
+    return shooting >= 78 ? 'hedge' : 'drop';
+  };
+  for (const i of [0, 1] as const) if (computer(i)) sides[i].tac = { ...sides[i].tac, coverage: coverAgainst(i) };
 
   function rebound(off: 0|1): 0|1 {
     const def = (1 - off) as 0|1;
@@ -317,6 +344,12 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     tac.focus = behind >= 12 && late ? 'outside' : 'balanced';
     if (opts.aiPress) tac.press = late && behind >= 8 ? 'on' : 'off';
     if (tac.press === 'on' && s.tac.press !== 'on') say(i, `${s.club.short} start to press`);
+    if (opts.aiStyle) {
+      tac.coverage = coverAgainst(i);
+      tac.glass = late && behind >= 6 ? 'crash' : late && behind <= -8 ? 'back' : 'normal';
+      // Two players in foul trouble, and the whole team is told to be careful.
+      tac.aggression = period < 4 && on(i).filter(q => q.line.pf >= period + 1).length >= 2 ? 'careful' : 'normal';
+    }
     const c = conceded[i];
     if (c.inside + c.three >= 30) {
       tac.defense = c.inside > c.three * 2.5 ? 'zone' : 'man';
