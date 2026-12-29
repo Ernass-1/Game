@@ -1,3 +1,4 @@
+import { startChampions } from './champions.ts';
 import type { Database } from './types.ts';
 import { returnLoans, nbaExits, makeBid } from './deals.ts';
 import namePools from '../data/names.json' with { type: 'json' };
@@ -79,7 +80,7 @@ const INJURIES: [number, number, number, string][] = [ // weight, min rounds, ma
 
 export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
   const played = injuriesAfterRound.played.splice(0), inj = s.career.injuries;
-  const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round + (s.lt ? (s.week! * 131 + ['el','lt','cup','ec'].indexOf(slot) * 17) : 0)) >>> 0);
+  const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round + (s.lt ? (s.week! * 131 + ['el','lt','cup','ec','cl'].indexOf(slot) * 17) : 0)) >>> 0);
   // Injuries heal by the week, not by the game. Once the main competition ends, the domestic one takes over.
   const main = slot === primary(s) || (slot === 'lt' && primary(s) === 'el' && s.stage === 'done');
   const hurtBefore = new Set(Object.keys(inj).filter(id => inj[id].playHurt));
@@ -171,12 +172,12 @@ export function startOffseason(s: Season) {
 
   const met = place <= e.goal || champion === s.club || (e.goal === 1 && place <= 4);
   const extra = lt ? 0 : (s.lt?.champion === s.club ? 8 : 0);
-  const cupWin = s.cup?.champion === s.club ? 4 : 0, euro = s.ec?.champion === s.club ? 8 : 0;
+  const cupWin = s.cup?.champion === s.club ? 4 : 0, euro = s.ec?.champion === s.club ? 8 : s.cl?.champion === s.club ? 6 : 0;
   k.reputation = clamp(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (champion === s.club ? 20 : 0) + extra + cupWin + euro));
   k.report = [`${me.w}-${me.l}, place ${place}. Board goal (${M.GOALS[e.goal].toLowerCase()}): ${met ? 'met' : 'missed'}.`];
   if (!lt && s.lt?.champion === s.club) k.report.push(`You won the ${home(s).league}.`);
   if (cupWin) k.report.push(`You won the ${home(s).cup}.`);
-  if (euro) k.report.push('You won the EuroCup.');
+  if (euro) k.report.push(`You won the ${s.ec?.champion === s.club ? 'EuroCup' : 'Champions League'}.`);
   s.stage = 'offseason'; s.round = 1; s.slot = 'el';
 
   const growth = develop(s, k.developedHalf ? 0.6 : 1, rng);
@@ -222,7 +223,7 @@ export function startOffseason(s: Season) {
   summerMorale(s);
   delete k.press;
   academySummer(s, rng);
-  const level = lt ? Math.round(place * 40 / (home(s).rounds + (nation(s) === 'lt' ? -16 : 2))) : place; // smaller tables, on the same scale as twenty
+  const level = lt && nation(s) === 'nba' ? Math.round(place * 2 / 3) : lt ? Math.round(place * 40 / (home(s).rounds + (nation(s) === 'lt' ? -16 : 2))) : place; // smaller tables, on the same scale as twenty
   const factor = level <= 4 ? 1.08 : level <= 10 ? 1.03 : level <= 16 ? 0.98 : 0.93;
   const market = M.roster(s).reduce((t, p) => t + M.value(p), 0);
   e.salaryBudget = Math.round(Math.max(market * 1.02, Math.min(e.salaryBudget * factor + Math.max(0, e.cash) * 0.15, Math.max(market * 1.3, e.salaryBudget * factor))) / 10) * 10;
@@ -299,6 +300,7 @@ export function startNextSeason(s: Season, db?: Database): boolean {
   s.games = makeSchedule(s.world.clubs.filter(inEL).map(c => c.id), (s.seed + k.year) >>> 0);
   if (s.lt) startDomestic(s);
   startEuroCup(s);
+  startChampions(s);
   e.goal = M.boardGoal(s);
   e.confidence = Math.max(45, Math.min(80, e.confidence));
   e.news = [`The ${k.year}-${(k.year + 1) % 100} season is about to start.`];

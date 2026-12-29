@@ -5,13 +5,13 @@ Sehmus Hazer|PG|193|27|70|d
 Yigitcan Saybir|PF|201|27|67
 @tbah|Istanbul Gardeners|IGA|Istanbul|#00838f|70|ec
 David DiLeon|PF|201|29|70|s
-@tgal|Istanbul Lions|ILI|Istanbul|#c62828|71|
+@tgal|Istanbul Lions|ILI|Istanbul|#c62828|71|cl
 James Palmer III|SG|198|30|74|s
-@tkar|Izmir Karsi|IZK|Izmir|#2e7d32|64|
-@ttra|Trabzon Storm|TRZ|Trabzon|#7b1f3a|64|
+@tkar|Izmir Karsi|IZK|Izmir|#2e7d32|64|cl
+@ttra|Trabzon Storm|TRZ|Trabzon|#7b1f3a|64|cl
 @tbur|Bursa Crocodiles|BCR|Bursa|#388e3c|63|
 @tpet|Izmir Petrochemicals|IZP|Izmir|#0277bd|64|
-@tmer|Mersin Citrus|MRC|Mersin|#ef6c00|63|
+@tmer|Mersin Citrus|MRC|Mersin|#ef6c00|63|cl
 @tbuy|Buyukcekmece Bay|BYB|Istanbul|#3949ab|61|
 @tman|Manisa Sultans|MNS|Manisa|#212121|63|
 @tden|Denizli Centrals|DNZ|Denizli|#43a047|61|

@@ -79,7 +79,7 @@ export const ASKS: Record<Ask, { label: string; does: string; needs: number }> =
   patience: { label: 'Ask for an easier goal', does: 'A lower target for this season, with a 5% smaller salary budget. Early in the season only.', needs: 35 },
 };
 
-const ladder = (s: Season) => (primary(s) === 'lt' ? (nation(s) === 'lt' ? [1, 4, 8, 9] : [1, 4, 8, bottomGoal(s)]) : [1, 6, 10, 17]);
+const ladder = (s: Season) => (primary(s) === 'lt' ? (nation(s) === 'nba' ? [1, 8, 16, 25] : nation(s) === 'lt' ? [1, 4, 8, 9] : [1, 4, 8, bottomGoal(s)]) : [1, 6, 10, 17]);
 
 export function askBoard(s: Season, ask: Ask): Reply {
   const e = s.economy, rule = ASKS[ask], year = s.career.year;

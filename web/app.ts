@@ -1,3 +1,5 @@
+import { conference } from '../src/engine/nba.ts';
+import { championsGroups, championsStage, CL_NAMES } from '../src/engine/champions.ts';
 import { euroGroups, EC_STAGES } from '../src/engine/eurocup.ts';
 import * as D from '../src/engine/deals.ts';
 import * as P from '../src/engine/press.ts';
@@ -67,6 +69,14 @@ function stageName(s: Season) {
   if (finished(s)) return 'Season over';
   if (s.slot === 'cup') { const g = pending(s)[0]; return `${cupName()}: ${g?.series === 'Group' ? 'qualifying group' : g?.series?.startsWith('QF') ? 'quarterfinals' : g?.series?.startsWith('SF') ? 'Final Four semifinals' : 'final'}`; }
   if (s.slot === 'ec') return `EuroCup: ${s.ec!.stage === 'regular' ? `group stage, round ${s.ec!.round}` : `${EC_STAGES[s.ec!.stage as keyof typeof EC_STAGES]}, game ${s.ec!.round}`}`;
+  if (s.slot === 'cl') return `Champions League: ${championsStage(s)}`;
+  if (s.slot === 'lt' && s.nation === 'nba' && s.lt!.stage !== 'regular') {
+    const second = s.lt!.games.filter(g => g.stage === 'playoffs' && g.series!.startsWith('R2'));
+    // The second round's games are numbered on from the first.
+    const game = s.lt!.stage === 'playoffs' && second.length ? s.lt!.round - second[0].round + 1 : s.lt!.round;
+    const name = { playin: 'play-in', playoffs: second.length ? 'second round' : 'first round', semis: 'conference finals', final: 'finals', regular: '', done: '' }[s.lt!.stage];
+    return `NBA: ${s.lt!.stage === 'done' ? 'over' : s.lt!.stage === 'playin' ? name : `${name}, game ${game}`}`;
+  }
   if (s.slot === 'lt') return `${ltName()}: ${({ regular: `round ${s.lt!.round} of ${country(s).rounds}`, playoffs: `quarterfinals, game ${s.lt!.round}`, semis: `semifinals, game ${s.lt!.round}`, final: `final, game ${s.lt!.round}`, done: 'over', playin: '' })[s.lt!.stage]}`;
   const el = { regular: `Round ${s.round} of ${ROUNDS}`, playin: 'Play-in', playoffs: `Playoffs, game ${s.round}`, semis: 'Final Four semifinals', final: 'Final', done: 'Season over', offseason: 'Offseason' }[s.stage];
   return s.lt ? `${s.world.competition}: ${el[0].toLowerCase()}${el.slice(1)}` : el;
@@ -129,7 +139,7 @@ function home(s: Season) {
   if (last && current('home', ['now', 'last']) === 'last') return top + lastGame();
   let html = `<div class="card"><small>${g ? `${dayName(gameDate(s, s.slot ?? 'el', g))} · ` : ''}${stageName(s)}</small>`;
   if (e.fired) html += `<h3>The board has fired you</h3><p>Results fell too far below the goal: ${M.GOALS[e.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
-  else if (finished(s)) html += [[s.world.competition, s.champion], [ltName(), s.lt?.champion], [cupName(), s.cup?.champion], ['EuroCup', s.ec?.champion]].filter(([, id]) => id).map(([n, id]) => `<div class="row"><span>${esc(n!)} champions</span><b>${tag(id!)}</b></div>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
+  else if (finished(s)) html += [[s.world.competition, s.champion], [ltName(), s.lt?.champion], [cupName(), s.cup?.champion], ['EuroCup', s.ec?.champion], ['Champions League', s.cl?.champion]].filter(([, id]) => id).map(([n, id]) => `<div class="row"><span>${esc(n!)} champions</span><b>${tag(id!)}</b></div>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
   else {
     html += g ? `<div class="match"><div>${badge(g.home)}<b>${esc(club(g.home).name)}</b></div><em>vs</em><div>${badge(g.away)}<b>${esc(club(g.away).name)}</b></div></div><div class="pair"><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Instant result</button></div>`
       : `<h3>No game for you this round</h3><button data-act="play">Continue</button>`;
@@ -241,20 +251,54 @@ function euro(s: Season) {
     `<tr class="${i < 4 ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
 }
 
+function champions(s: Season) {
+  const mine = (id: string) => (id === s.club ? 'me' : '');
+  const groups = championsGroups(s).sort((a, b) => Number(b.rows.some(r => r.id === s.club)) - Number(a.rows.some(r => r.id === s.club)));
+  const ties = s.cl!.games.filter(g => g.stage !== 'regular' && !/^R16/.test(g.series!));
+  const series = [...new Set(ties.map(g => g.series!))].reverse();
+  const knockout = series.length ? '<h2>Knockout</h2>' + scroll(series.map(key => {
+    const games = ties.filter(g => g.series === key), [a, b] = [games[0].home, games[0].away];
+    const wins = (id: string) => games.filter(g => g.hs !== undefined && (g.hs > g.as! ? g.home : g.away) === id).length;
+    return `<tr class="${mine(a) || mine(b)}"><th>${esc(club(a).short)} – ${esc(club(b).short)} <small>${CL_NAMES[games[0].stage as 'playin']}</small></th><td>${wins(a)}-${wins(b)}</td></tr>`;
+  }).join('')) : '';
+  return knockout + groups.map(g => `<h2>Champions League ${g.title}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + g.rows.map((r, i) =>
+    `<tr class="${i < g.through ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
+}
+
+function nbaTable(s: Season) {
+  const mine = (id: string) => (id === s.club ? 'me' : '');
+  const playoffs = s.lt!.games.filter(g => g.stage !== 'regular');
+  const series = [...new Set(playoffs.map(g => g.series!))].reverse();
+  const bracket = series.length ? '<h2>Playoffs</h2>' + scroll(series.map(key => {
+    const games = playoffs.filter(g => g.series === key), [a, b] = [games[0].home, games[0].away];
+    const wins = (id: string) => games.filter(g => g.hs !== undefined && (g.hs > g.as! ? g.home : g.away) === id).length;
+    return `<tr class="${mine(a) || mine(b)}"><th>${esc(club(a).short)} – ${esc(club(b).short)}</th><td>${wins(a)}-${wins(b)}</td></tr>`;
+  }).join('')) : '';
+  // Your conference first.
+  const own = s.world.clubs.find(c => c.id === s.club)!.conf!;
+  return bracket + [own, own === 'E' ? 'W' as const : 'E' as const].map(c => `<h2>${c === 'E' ? 'Eastern' : 'Western'} Conference</h2><p>Places 1–6 go to the playoffs, 7–10 to the play-in.</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + conference(s, c).map((r, i) =>
+    `<tr class="${i < 6 ? 'po' : i < 10 ? 'pi' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
+}
+
 function table(s: Season) {
   const league = (title: string, note: string, rows: ReturnType<typeof standings>, po: number, pi: number) => `<h2>${esc(title)}</h2><p>${note}</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + rows.map((r, i) =>
     `<tr class="${i < po ? 'po' : i < pi ? 'pi' : ''}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
   const el = league(s.lt ? s.world.competition : 'Standings', 'Places 1–6 go to the playoffs, 7–10 to the play-in.', standings(s), 6, 10);
   if (!s.lt) return el;
+  if (s.nation === 'nba') return nbaTable(s);
   const order: [string, string][] = primary(s) === 'lt' ? [['lt', country(s).label], ['el', 'Continental'], ['cup', 'Cup']] : [['el', 'Continental'], ['lt', country(s).label], ['cup', 'Cup']];
+  if (s.cl) {
+    if (s.world.clubs.find(c => c.id === s.club)!.cl) order.splice(1, 0, ['cl', 'Champions']);
+    else order.push(['cl', 'Champions']);
+  }
   if (s.ec) {
     // Your own competitions come first.
     if (s.world.clubs.find(c => c.id === s.club)!.ec) order.splice(1, 0, ['ec', 'EuroCup']);
     else order.push(['ec', 'EuroCup']);
   }
   const view = current('table', order.map(o => o[0]));
-  const body = view === 'el' ? el : view === 'ec' ? euro(s) : view === 'lt' ? league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
-    : `<h2>${cupName()}</h2>` + (s.cup!.games.length ? '' : '<p>The best eight after round ${cupAfter(s)} of the league play for the cup.</p>') + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
+  const body = view === 'el' ? el : view === 'ec' ? euro(s) : view === 'cl' ? champions(s) : view === 'lt' ? league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
+    : `<h2>${cupName()}</h2>` + (s.cup!.games.length ? '' : `<p>The best eight after round ${cupAfter(s)} of the league play for the cup.</p>`) + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
   return seg('table', order) + body;
 }
 
@@ -263,7 +307,7 @@ const dayName = (t: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short
 const monthOf = (t: number) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth();
 let calMonth: number | undefined;
 
-function compName(s: Season, f: Fixture) { return f.slot === 'el' ? (s.lt ? s.world.competition : 'League') : f.slot === 'lt' ? ltName() : f.slot === 'ec' ? 'EuroCup' : cupName(); }
+function compName(s: Season, f: Fixture) { return f.slot === 'el' ? (s.lt ? s.world.competition : 'League') : f.slot === 'lt' ? ltName() : f.slot === 'ec' ? 'EuroCup' : f.slot === 'cl' ? 'Champions League' : cupName(); }
 
 function games(s: Season) {
   const all = fixtures(s), next = all.find(f => f.game.hs === undefined);
@@ -288,7 +332,7 @@ function games(s: Season) {
   const views: [string, string][] = [['month', 'Month'], ['list', 'List'], ...(post.length ? [['post', 'Postseason'] as [string, string]] : [])];
   const view = current('cal', views.map(v => v[0]));
   const bar = `<div class="monthbar"><button class="ghost" data-month="-1" aria-label="Previous month"${month <= first ? ' disabled' : ''}>‹</button><h2>${dayName(start, { month: 'long', year: 'numeric' })}</h2><button class="ghost" data-month="1" aria-label="Next month"${month >= end ? ' disabled' : ''}>›</button></div>`;
-  const legend = `<p class="legend"><span class="el"></span>${esc(s.lt ? s.world.competition : 'League')}${s.lt ? `<span class="lt"></span>${ltName()}<span class="cup"></span>${cupName()}` : ''}${s.ec ? '<span class="ec"></span>EuroCup' : ''}</p>`;
+  const legend = s.nation === 'nba' ? `<p class="legend"><span class="lt"></span>NBA</p>` : `<p class="legend"><span class="el"></span>${esc(s.lt ? s.world.competition : 'League')}${s.lt ? `<span class="lt"></span>${ltName()}<span class="cup"></span>${cupName()}` : ''}${s.ec ? '<span class="ec"></span>EuroCup' : ''}${s.cl ? '<span class="cl"></span>Champions League' : ''}</p>`;
   const body = view === 'month' ? `${bar}<div class="cal">${cells}</div>${legend}` : view === 'list' ? bar + list
     : scroll(post.map(g => `<tr><th>${names[g.stage]} ${g.series}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
   return seg('cal', views) + body;
@@ -454,7 +498,7 @@ function render() {
   if (season?.live && coach) { app.innerHTML = liveScreen(season, coach.match.view(), coach.side); return; }
   if (naming) { app.innerHTML = names(); return; }
   if (!season) {
-    app.innerHTML = `<h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}<p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
+    app.innerHTML = `<h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.ec)], ['Champions League, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.cl)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${tag(c.id)}</button>`).join('')}</div>`).join('')}<p class="quit"><button class="ghost" data-act="names">Custom names</button></p>`;
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };

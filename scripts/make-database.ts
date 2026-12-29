@@ -120,26 +120,32 @@ const more: Record<string, [string, string]> = {
 };
 const split = ([first, last]: [string, string]): [string[], string[]] => [first.split(' '), last.split(' ')];
 // The other leagues, each with its own generator. `ec` holds EuroCup clubs from countries without a league here.
-for (const [i, key] of ['fr','gr','tr','it','adr','de','ec'].entries()) {
+for (const [i, key] of ['fr','gr','tr','it','adr','de','ec','cl','nba'].entries()) {
   const file = new URL(`../src/data/rosters-${key}.txt`, import.meta.url);
   if (!existsSync(file)) continue;
-  const own = new Rng(7001 + i * 97), pool = split(more[key === 'adr' ? 'rs' : key === 'ec' ? 'us' : key]);
+  const own = new Rng(7001 + i * 97), pool = split(more[key === 'adr' ? 'rs' : key === 'ec' || key === 'cl' || key === 'nba' ? 'us' : key]);
   for (const block of readFileSync(file, 'utf8').split('\n').filter(l => l.trim() && !l.startsWith('#')).join('\n').split('@').slice(1)) {
     const [head, ...rows] = block.trim().split('\n');
-    const [id, name, short, city, color, fill, flag] = head.split('|');
+    const [id, name, short, city, color, fill, flag, conf] = head.split('|');
     const players = rows.map((row, j) => { const r = row.split('|'); if (used.has(r[0])) throw new Error(`Duplicate player ${r[0]}`); return make(own, `${id}-p${j + 1}`, r); });
     while (players.length < 12) {
       const count = (pos: Position) => players.filter(p => p.pos === pos).length;
       const pos = (['PG','SG','SF','PF','C'] as const).reduce((a, b) => (count(b) < count(a) ? b : a));
       let full = '';
-      do { // Mostly local names; the rest, and clubs without a pool of their own, draw from any country.
-      const from = own.chance(0.75) ? pool : split(more[own.pick(Object.keys(more))]); full = `${own.pick(from[0])} ${own.pick(from[1])}`; } while (used.has(full));
+      // Mostly local names. Once those run thin, first and last names are mixed across countries.
+      for (let tries = 0; !full || used.has(full); tries++) {
+        const any = () => split(more[own.pick(Object.keys(more))]);
+        const from = tries < 3 && own.chance(0.75) ? pool : any();
+        full = `${own.pick(from[0])} ${own.pick((tries < 6 ? from : any())[1])}`;
+      }
       used.add(full);
       players.push(make(own, `${id}-p${players.length + 1}`, [full, pos, String(own.int(...heights[pos])), String(own.int(19, 33)), String(Math.round(own.normal(Number(fill), 3)))]));
     }
-    out.push({ id, name, short, city, color, strength: strengthOf(players), players, noEL: true, ...(key !== 'ec' && { nat: key as Club['nat'] }), ...((flag === 'ec' || key === 'ec') && { ec: true }) });
+    out.push({ id, name, short, city, color, strength: strengthOf(players), players, noEL: true, ...(key !== 'ec' && key !== 'cl' && { nat: key as Club['nat'] }), ...((flag === 'ec' || key === 'ec') && { ec: true }), ...((flag === 'cl' || key === 'cl') && { cl: true }), ...(conf && { conf: conf as Club['conf'] }) });
   }
 }
+// Champions League entrants from the Spanish and Lithuanian lists.
+for (const c of out) if (['uni','ucm','bil','jov','ryt'].includes(c.id)) c.cl = true;
 const ids = out.map(c => c.id), shorts = out.map(c => c.short);
 if (new Set(ids).size !== ids.length || new Set(shorts).size !== shorts.length) throw new Error('Club ids and short names must be unique');
 const db: Database = { version: 1, competition: 'Continental League', clubs: out, freeAgents };

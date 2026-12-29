@@ -19,7 +19,9 @@ export interface Club { id:string; name:string; short:string; city:string; color
   /** Plays in Lithuania (league or cup). */ lt?: boolean;
   /** Plays in the Spanish league. */ es?: boolean;
   /** Not a member of the continental league. */ noEL?: boolean;
-  /** Domestic league, for countries other than Lithuania and Spain. */ nat?: 'fr'|'gr'|'tr'|'it'|'adr'|'de';
+  /** Domestic league, for countries other than Lithuania and Spain. */ nat?: 'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba';
+  /** NBA conference. */ conf?: 'E'|'W';
+  /** Plays in the Champions League. */ cl?: boolean;
   /** Plays in the EuroCup. */ ec?: boolean;
   /** A lower division guest in the cup. */ lower?: boolean }
 export interface Database { version:1; competition:string; clubs: Club[]; freeAgents: Player[] }

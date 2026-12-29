@@ -2,7 +2,7 @@ import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
 import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
 import { standings, ROUNDS, type Season, type Game, type Stage, type Slot } from './season.ts';
-import { inEL, inLeague, primary, ltStandings, nation, home } from './domestic.ts';
+import { inEL, inLeague, NBA_ROUNDS, primary, ltStandings, nation, home } from './domestic.ts';
 import { staff, staffCost, edge, type StaffRole, type StaffMember } from './staff.ts';
 import { morale, forget } from './morale.ts';
 import { academyCost } from './academy.ts';
@@ -36,13 +36,14 @@ export const clubOf = (s: Season, id: string): Club | undefined => s.world.clubs
 export const findPlayer = (s: Season, id: string): Player | undefined => clubOf(s, id)?.players.find(p => p.id === id) ?? s.world.freeAgents.find(p => p.id === id);
 export const windowOpen = (s: Season) => s.stage === 'offseason' || (s.stage === 'regular' && s.round <= DEADLINE);
 
-export const GOALS: Record<number, string> = { 1: 'Win the title', 4: 'Reach the league semifinals', 6: 'Reach the playoffs', 8: 'Reach the league playoffs', 9: 'Avoid last place', 10: 'Reach the play-in', 11: 'Avoid the bottom three', 12: 'Avoid the bottom three', 13: 'Avoid the bottom three', 14: 'Avoid the bottom three', 15: 'Avoid the bottom three', 17: 'Avoid the bottom three' };
+export const GOALS: Record<number, string> = { 1: 'Win the title', 4: 'Reach the league semifinals', 6: 'Reach the playoffs', 8: 'Reach the league playoffs', 9: 'Avoid last place', 10: 'Reach the play-in', 11: 'Avoid the bottom three', 12: 'Avoid the bottom three', 13: 'Avoid the bottom three', 14: 'Avoid the bottom three', 15: 'Avoid the bottom three', 16: 'Reach the playoffs', 25: 'Avoid the bottom five', 17: 'Avoid the bottom three' };
 /** Staying clear of the last three, in a league of any size. */
 export const bottomGoal = (s: Season) => Math.max(11, Math.min(15, home(s).rounds / 2 - 2));
 /** What the board asks for, judged by how the squad compares in the club's main competition. */
 export function boardGoal(s: Season) {
   const lt = primary(s) === 'lt';
   const rank = s.world.clubs.filter(c => (lt ? inLeague(s)(c) : inEL(c))).sort((a, b) => b.strength - a.strength).findIndex(c => c.id === s.club) + 1;
+  if (lt && nation(s) === 'nba') return rank <= 3 ? 1 : rank <= 10 ? 8 : rank <= 20 ? 16 : 25;
   if (lt && nation(s) !== 'lt') return rank <= 2 ? 1 : rank <= 5 ? 4 : rank <= 9 ? 8 : bottomGoal(s);
   if (lt) return rank <= 1 ? 1 : rank <= 3 ? 4 : rank <= 7 ? 8 : 9;
   return rank <= 2 ? 1 : rank <= 6 ? 6 : rank <= 12 ? 10 : 17;
@@ -74,14 +75,16 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   const won = mine ? (mine.home === s.club) === (mine.hs! > mine.as!) : false;
   const lt = primary(s) === 'lt', inRegular = lt ? s.lt!.stage === 'regular' : s.stage === 'regular';
   const table = () => (lt ? ltStandings(s) : standings(s));
+  // An 82-game season pays out the same money in smaller pieces, and each result moves the board less.
+  const long = lt && nation(s) === 'nba' ? 36 / NBA_ROUNDS : 1;
   const size = e.salaryBudget; // bigger clubs have bigger crowds and sponsors
-  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) book(s, 'Tickets', size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
-  if (mine && won) book(s, 'Prize money', size * (stage === 'regular' ? 0.004 : 0.012));
+  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) book(s, 'Tickets', long * size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
+  if (mine && won) book(s, 'Prize money', long * size * (stage === 'regular' ? 0.004 : 0.012));
   if ((lt ? s.lt!.champion : s.champion) === s.club) book(s, 'Champions bonus', size * 0.15);
   if (stage === 'regular') {
-    book(s, 'Sponsors and TV', size * (lt ? 0.029 : 0.025)); // the domestic season has fewer money games
+    book(s, 'Sponsors and TV', long * size * (lt ? 0.029 : 0.025)); // the domestic season has fewer money games
     book(s, 'Salaries', -payroll(s) / (lt ? home(s).rounds : ROUNDS));
-    book(s, 'Staff, travel and arena', -size * 0.0082);
+    book(s, 'Staff, travel and arena', -long * size * 0.0082);
     book(s, 'Coaching staff', -staffCost(s) / (lt ? home(s).rounds : ROUNDS));
     if (s.career.academyLevel) book(s, 'Youth academy', -academyCost(s) / (lt ? home(s).rounds : ROUNDS));
   }
@@ -92,7 +95,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
     const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;
     const foe = mine.home === s.club ? mine.away : mine.home;
     const expected = 1 / (1 + Math.exp(-(me.strength - strength(foe) + (mine.home === s.club ? 1.6 : -1.6)) / 5)); // matches how often the engine lets the stronger side win
-    e.confidence += (Number(won) - expected) * 7 - (e.cash < 0 ? 1.5 : 0);
+    e.confidence += (Number(won) - expected) * 7 * long - (e.cash < 0 ? 1.5 : 0);
     e.confidence = Math.max(0, Math.min(100, e.confidence));
   }
   if (stage === 'regular') {
@@ -113,10 +116,10 @@ export function afterSecondary(s: Season, slot: Slot, played: Game[]) {
   const mine = played.find(g => g.home === s.club || g.away === s.club);
   if (!mine) return;
   const e = s.economy, won = (mine.home === s.club) === (mine.hs! > mine.as!), size = e.salaryBudget;
-  const name = slot === 'cup' ? 'Cup' : slot === 'lt' ? 'League' : slot === 'ec' ? 'EuroCup' : 'Continental';
+  const name = slot === 'cup' ? 'Cup' : slot === 'lt' ? 'League' : slot === 'ec' ? 'EuroCup' : slot === 'cl' ? 'Champions League' : 'Continental';
   if (mine.home === s.club) book(s, `${name} tickets`, size * 0.004);
   if (won) book(s, `${name} prize money`, size * 0.002);
-  const comp = slot === 'cup' ? s.cup : slot === 'ec' ? s.ec : s.lt;
+  const comp = slot === 'cup' ? s.cup : slot === 'ec' ? s.ec : slot === 'cl' ? s.cl : s.lt;
   if (comp?.champion === s.club) book(s, `${name} champions bonus`, size * (slot === 'cup' ? 0.03 : 0.06));
   const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;
   const foe = mine.home === s.club ? mine.away : mine.home;

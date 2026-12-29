@@ -14,7 +14,7 @@ Andrea Pecchio|SF|197|33|65|d
 Amedeo Della Vallee|SG|194|33|76|s
 Miro Bilan|C|213|37|73|p
 Jason Burnell|PF|201|29|71|r
-@ireg|Reggio Emilia Reds|REG|Reggio Emilia|#c62828|65|
+@ireg|Reggio Emilia Reds|REG|Reggio Emilia|#c62828|65|cl
 @ivar|Varese Gardens|VRS|Varese|#d32f2f|63|
 @isas|Sassari Sardinians|SSR|Sassari|#1e88e5|64|
 @ican|Cantù Brianza|CNT|Cantù|#283593|63|

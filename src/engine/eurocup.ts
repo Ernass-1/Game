@@ -19,7 +19,7 @@ export function startEuroCup(s: Season) {
   s.ec = { games, stage: 'regular', round: 1, stats: {} };
 }
 
-export const euroPending = (s: Season): Game[] => s.ec!.games.filter(g => g.stage === s.ec!.stage && g.round === s.ec!.round && g.hs === undefined);
+export const euroPending = (s: Season): Game[] => (s.ec?.games ?? []).filter(g => g.stage === s.ec!.stage && g.round === s.ec!.round && g.hs === undefined);
 
 /** The group tables, in order A, B, C, D. */
 export function euroGroups(s: Season) {

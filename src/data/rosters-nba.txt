@@ -1,0 +1,180 @@
+# @id|name|short|city|colour|level of fillers|flags|conference. Players: Name|position|height|age|level. From memory, estimates.
+@nbos|Boston Clovers|BOS|Boston|#007a33|74||E
+Jason Tatem|SF|203|28|93
+Derrik White|SG|193|32|84
+Payton Pritchett|PG|185|28|82
+Paul Georg|SF|203|36|83
+Neemias Keta|C|213|27|77
+Sam Houser|SG|196|30|76
+@nbkn|Brooklyn Bridges|BKB|Brooklyn|#222222|73||E
+Michael Porter Sr|SF|208|28|84
+Nic Claxtin|C|211|27|79
+Egor Demyn|PG|203|20|76
+Cam Tomas|SG|193|25|78
+@nnyk|New York Knights|NYK|New York|#f58426|74||E
+Jalen Brunsen|PG|188|30|93
+Karl Antony Townes|C|213|31|88
+Mikal Bridge|SF|198|30|83
+OG Anunoby Jr|PF|201|29|85
+Josh Heart|SG|193|31|82
+Mitch Robertson|C|213|28|78
+Miles McBride Jr|PG|188|26|78
+@nphi|Philadelphia Liberty|PHL|Philadelphia|#006bb6|73||E
+Tyrese Maxie|PG|188|26|90
+Joel Embiad|C|213|32|89
+Jaylen Browne|SF|198|30|90
+VJ Edgecomb|SG|196|21|81
+Kyle Lowery|PG|183|40|70
+@ntor|Toronto Predators|TOR|Toronto|#ce1141|74||E
+Scottie Barnez|PF|203|25|87
+Kawhi Leonid|SF|201|35|89
+Brandon Ingrim|SF|203|29|84
+RJ Barret|SG|198|26|81
+Immanuel Quickly|PG|188|27|81
+Jakob Poeltel|C|213|31|79
+@nchi|Chicago Stampede|CHG|Chicago|#b71c1c|73||E
+Josh Giddy|PG|203|24|84
+Matas Buzelic|PF|208|22|80
+Tre Jonas|PG|185|27|76
+@ncle|Cleveland Knights|CLV|Cleveland|#860038|74||E
+Donovan Mitchel|SG|191|30|92
+James Harten|PG|196|37|85
+Evan Moberly|PF|211|25|88
+Jarrett Alan|C|206|28|83
+Max Strass|SF|196|30|77
+Jaylon Tyson Jr|SG|198|24|77
+@ndet|Detroit Motors|DET|Detroit|#1d42ba|74||E
+Cade Cunningam|PG|198|25|92
+Jalen Durin|C|208|23|85
+Ausar Tompson|SF|201|23|81
+Tobias Harrys|PF|203|34|77
+Duncan Robinsen|SF|201|32|77
+@nind|Indiana Racers|IND|Indianapolis|#fdbb30|74||E
+Tyrese Haliburten|PG|196|26|89
+Pascal Siakham|PF|203|32|87
+Andrew Nembard Jr|SG|193|26|81
+Ivica Zubak|C|213|29|83
+Aaron Nesmit|SF|196|27|78
+@nmil|Milwaukee Stags|MLW|Milwaukee|#00471b|72||E
+Tyler Herra|SG|196|26|83
+Kel'el Wear|C|213|22|78
+Myles Turnor|C|211|30|80
+Ryan Rollens|PG|191|24|79
+@natl|Atlanta Firebirds|ATL|Atlanta|#e03a3e|74||E
+Jalen Johnsen|PF|203|25|89
+Nickeil Alexander Walters|SG|196|28|82
+Dyson Daniel|SG|201|23|82
+CJ McCullum|PG|191|35|79
+Onyeka Okongwo|C|208|26|80
+Zaccharie Risache|SF|203|21|76
+@ncha|Charlotte Stingers|CHS|Charlotte|#00788c|74||E
+LaMelo Bell|PG|201|25|87
+Brandon Millar|SF|201|24|84
+Kon Knueppal|SG|198|21|83
+Miles Bridge|PF|201|28|80
+Moussa Diabate Jr|C|211|24|76
+@nmia|Miami Blaze|MIB|Miami|#98002e|72||E
+Giannis Antetokoumpo|PF|211|32|96
+Bam Adebaya|C|206|29|86
+Davion Mitchel|PG|183|28|77
+Norman Powel|SG|193|33|81
+@norl|Orlando Wizardry|ORL|Orlando|#0077c0|74||E
+Paolo Banchera|PF|208|24|88
+Franz Wagnar|SF|208|25|86
+Desmond Bain|SG|196|28|84
+Jalen Sugs|PG|193|25|81
+Wendel Carter Sr|C|208|27|78
+@nwas|Washington Monuments|WSH|Washington|#002b5c|72||E
+Trae Yung|PG|185|28|87
+Anthony Davies|C|208|33|89
+AJ Dybansta|SF|206|19|80
+Alex Sarre|C|213|21|81
+@nden|Denver Peaks|DPK|Denver|#0e2240|73||W
+Nikola Jokich|C|211|31|97
+Jamal Murrey|PG|193|29|88
+Aaron Gordan|PF|203|31|82
+Cam Johnsen|SF|203|30|80
+Christian Brawn|SG|198|25|78
+@nmin|Minnesota Timberwolf Pack|MNW|Minneapolis|#236192|73||W
+Anthony Edwords|SG|193|25|93
+Julius Randel|PF|203|32|83
+Rudy Gobart|C|216|34|82
+Jaden McDaniel|SF|206|26|82
+Donte DiVincenzi|SG|193|29|78
+@nokc|Oklahoma Storm|OKS|Oklahoma City|#007ac1|76||W
+Shai Gilgeous Alexandre|PG|198|28|97
+Jalen Williamson|SF|198|25|88
+Chet Holmgrin|C|216|24|88
+Isaiah Hartensteen|C|213|28|80
+Lu Dort Jr|SG|193|27|78
+Cason Wallis|SG|193|23|79
+Ajay Mitchel|PG|196|24|79
+@npor|Portland Pioneers|PTP|Portland|#e03a3e|73||W
+Ja Morent|PG|188|27|85
+Damian Lillerd|PG|188|36|84
+Deni Avdia|SF|206|25|87
+Donovan Clingen|C|218|22|81
+Shaedon Sharpe Jr|SG|196|23|80
+Jrue Holliday|SG|193|36|78
+@nuta|Utah Peaks Jazz|UTJ|Salt Lake City|#753bbd|72||W
+Lauri Markanen|PF|213|29|86
+Jaren Jacksen|C|208|27|86
+Keyonte Georg|PG|193|23|83
+Darryn Petersen|SG|198|19|81
+Walker Kesslar|C|216|25|80
+@ngsw|Golden State Bridgers|GSB|San Francisco|#1d428a|73||W
+Stephen Currey|PG|188|38|91
+Jimmy Buttlar|SF|201|37|83
+Kristaps Porzingas|C|218|31|83
+Draymond Greene|PF|198|36|76
+Brandin Podziemski Jr|SG|193|23|78
+@nlac|Los Angeles Sails|LAS|Los Angeles|#c8102e|73||W
+Darius Garlend|PG|185|26|85
+Bennedict Mathurine|SG|196|24|80
+John Collin|PF|206|29|79
+Derrick Jonas|SF|198|29|75
+@nlal|Los Angeles Royals|LAR|Los Angeles|#552583|73||W
+Luka Doncich|PG|201|27|96
+Austin Reeve|SG|196|28|87
+Deandre Aytan|C|213|28|78
+Rui Hachimora|PF|203|28|78
+@nphx|Phoenix Flames|PHF|Phoenix|#e56020|73||W
+Devin Bookar|SG|196|30|90
+Jalen Greene|SG|193|24|81
+Dillon Brooke|SF|198|30|79
+Mark Williamson|C|216|25|79
+@nsac|Sacramento Monarchs|SMO|Sacramento|#5a2d81|72||W
+Domantas Sabonys|C|208|30|86
+Zach LaVin Jr|SG|196|31|82
+Keegan Murrey|PF|203|26|79
+@ndal|Dallas Mustangs|DMU|Dallas|#00538c|73||W
+Cooper Flag|SF|206|20|88
+Kyrie Irvine|PG|188|34|87
+PJ Washingten|PF|201|28|79
+Daniel Gafferd|C|208|28|79
+Dereck Lively Sr|C|216|22|79
+@nhou|Houston Comets|HCO|Houston|#ce1141|74||W
+Kevin Durent|SF|211|38|90
+Alperen Sengon|C|211|24|88
+Amen Tompson|SG|201|23|85
+Jabari Smith Sr|PF|208|23|80
+Fred VanVleat|PG|183|32|79
+Tari Eeson|SF|203|25|78
+@nmem|Memphis Bluesmen|MEB|Memphis|#5d76a9|73||W
+Cameron Booser|PF|206|19|81
+Zach Edy|C|224|24|81
+Jaylen Wels|SF|201|23|76
+Cedric Coward Jr|SG|198|23|78
+@nnop|New Orleans Jazzmen|NOJ|New Orleans|#85714d|73||W
+Zion Williamsen|PF|198|26|86
+Trey Murphey|SF|203|26|83
+Dejounte Murrey|PG|193|30|80
+Derik Queen|C|208|22|79
+Herb Jonas|SF|201|28|79
+@nsas|San Antonio Outlaws|SAO|San Antonio|#777777|74||W
+Victor Wembenyama|C|224|22|96
+DeAaron Fax|PG|191|29|85
+Stephon Castel|SG|198|22|84
+Devin Vassel|SF|196|26|80
+Dylan Harpur|PG|198|20|82
+Keldon Johnsen|PF|196|27|77

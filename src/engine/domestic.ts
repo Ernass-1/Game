@@ -1,3 +1,4 @@
+import { progressNBA } from './nba.ts';
 // The domestic league and cup, played alongside the continental league.
 import { makeSchedule, rankTable, type Season, type Game, type Slot, type Totals } from './season.ts';
 import type { Club } from './types.ts';
@@ -5,7 +6,7 @@ import type { Club } from './types.ts';
 export interface League { games: Game[]; stage: 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'; round: number; champion?: string; stats: Record<string, Totals> }
 export interface Cup { games: Game[]; champion?: string }
 
-export type Nation = 'lt'|'es'|'fr'|'gr'|'tr'|'it'|'adr'|'de';
+export type Nation = 'lt'|'es'|'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba';
 export const NATIONS: Record<Nation, { league: string; cup: string; label: string }> = {
   lt: { league: 'Lithuanian League', cup: "King's Cup", label: 'Lithuania' },
   es: { league: 'Spanish League', cup: 'Spanish Cup', label: 'Spain' },
@@ -15,6 +16,7 @@ export const NATIONS: Record<Nation, { league: string; cup: string; label: strin
   it: { league: 'Italian League', cup: 'Italian Cup', label: 'Italy' },
   adr: { league: 'Adriatic League', cup: 'Adriatic Super Cup', label: 'Adriatic' },
   de: { league: 'German League', cup: 'German Cup', label: 'Germany' },
+  nba: { league: 'NBA', cup: 'NBA Cup', label: 'NBA' },
 };
 export const nation = (s: Season): Nation => s.nation ?? 'lt';
 /** The domestic league a club belongs to, if it is in the game. */
@@ -25,10 +27,10 @@ export const nationFor = (clubs: Club[], c: Club): Nation => {
   return n && clubs.filter(x => clubNation(x) === n).length >= 8 ? n : 'lt';
 };
 /** Ten Lithuanian clubs meet four times; other leagues are a double round robin. */
-export const home = (s: Season) => ({ ...NATIONS[nation(s)], rounds: nation(s) === 'lt' ? LT_ROUNDS : 2 * (s.world.clubs.filter(inLeague(s)).length - 1) });
+export const home = (s: Season) => ({ ...NATIONS[nation(s)], rounds: nation(s) === 'lt' ? LT_ROUNDS : nation(s) === 'nba' ? NBA_ROUNDS : 2 * (s.world.clubs.filter(inLeague(s)).length - 1) });
 /** Outside Lithuania the cup is for the best eight after the first half of the league. */
 export const cupAfter = (s: Season) => home(s).rounds / 2;
-export const LT_ROUNDS = 36, CUP_GROUP_WEEKS = [3, 5, 7, 9, 11, 13], CUP_QF_WEEKS = [15, 16], CUP_FOUR_WEEKS = [22, 23];
+export const LT_ROUNDS = 36, NBA_ROUNDS = 82, CUP_GROUP_WEEKS = [3, 5, 7, 9, 11, 13], CUP_QF_WEEKS = [15, 16], CUP_FOUR_WEEKS = [22, 23];
 
 export const inEL = (c: Club) => !c.noEL;
 export const inLKL = (c: Club) => !!c.lt && !c.lower;
@@ -43,7 +45,7 @@ export const ltStandings = (s: Season) => rankTable(s.world.clubs.filter(inLeagu
 /** Continental and domestic numbers added together. */
 export function allStats(s: Season): Record<string, Totals> {
   const out: Record<string, Totals> = structuredClone(s.stats);
-  for (const [id, t] of [...Object.entries(s.lt?.stats ?? {}), ...Object.entries(s.ec?.stats ?? {})]) {
+  for (const [id, t] of [...Object.entries(s.lt?.stats ?? {}), ...Object.entries(s.ec?.stats ?? {}), ...Object.entries(s.cl?.stats ?? {})]) {
     const to = (out[id] ??= { g:0, sec:0, pts:0, reb:0, ast:0, stl:0, blk:0 });
     for (const k of Object.keys(t) as (keyof Totals)[]) to[k] += t[k];
   }
@@ -56,7 +58,7 @@ export function startDomestic(s: Season) {
   if (!league.length) return;
   const seed = (s.seed + (s.career?.year ?? 2026) * 101) >>> 0;
   const half = makeSchedule(league, seed);
-  s.lt = { games: nation(s) === 'lt' ? [...half, ...half.map(g => ({ ...g, round: g.round + 2 * (league.length - 1) }))] : half, stage: 'regular', round: 1, stats: {} };
+  s.lt = { games: nation(s) === 'lt' ? [...half, ...half.map(g => ({ ...g, round: g.round + 2 * (league.length - 1) }))] : nation(s) === 'nba' ? [...half, ...half.filter(g => g.round <= NBA_ROUNDS - 2 * (league.length - 1)).map(g => ({ ...g, round: g.round + 2 * (league.length - 1) }))] : half, stage: 'regular', round: 1, stats: {} };
   if (nation(s) !== 'lt') s.cup = { games: [] };
   else {
     // Cup qualifying: the three weakest league clubs and the lower division guests play a group.
@@ -77,6 +79,7 @@ const winner = (g: Game) => (g.hs! > g.as! ? g.home : g.away);
 
 function progressLeague(s: Season) {
   const lt = s.lt!;
+  if (nation(s) === 'nba') return progressNBA(s);
   const add = (round: number, home: string, away: string, series: string) => lt.games.push({ stage: lt.stage, round, home, away, series });
   if (lt.stage === 'regular') {
     const after = cupAfter(s), week = after + 3;

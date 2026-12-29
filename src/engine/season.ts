@@ -1,3 +1,4 @@
+import { startChampions, championsPending, progressChampions } from './champions.ts';
 import { Rng } from './rng.ts';
 import { createMatch, defaultLineup, type Lineup, type Command, type Match } from './match.ts';
 import { DEFAULT_TACTICS, type Database, type Tactics, type MatchResult } from './types.ts';
@@ -12,9 +13,9 @@ import { startCareer, matchSquad, injuriesAfterRound, type Career } from './care
 
 export type Stage = 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'|'offseason';
 export interface Game { stage: Stage; round: number; home: string; away: string; hs?: number; as?: number; series?: string; week?: number }
-export type Slot = 'el'|'ec'|'lt'|'cup';
+export type Slot = 'el'|'ec'|'cl'|'lt'|'cup';
 /** The order the competitions are played in within one matchday: your main one first. */
-export const slotOrder = (s: Season): Slot[] => (primary(s) === 'el' ? ['el','ec','cup','lt'] : ['lt','el','ec','cup']);
+export const slotOrder = (s: Season): Slot[] => (primary(s) === 'el' ? ['el','ec','cl','cup','lt'] : ['lt','el','ec','cl','cup']);
 export interface Totals { g:number; sec:number; pts:number; reb:number; ast:number; stl:number; blk:number }
 export interface Season {
   version: 3; career: Career; seed: number; club: string; world: Database; economy: Economy; tactics: Tactics; lineup: Lineup;
@@ -22,7 +23,7 @@ export interface Season {
   stats: Record<string, Totals>;
   /** Lithuanian league and cup. Missing in careers started before they were added. */
   lt?: League; cup?: Cup; week?: number; slot?: Slot;
-  /** The EuroCup, when enough of its clubs are in the game. */ ec?: League;
+  /** The EuroCup, when enough of its clubs are in the game. */ ec?: League; /** The Champions League. */ cl?: League;
   /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */
   roles?: Record<string, Role>;
@@ -53,11 +54,12 @@ export function newSeason(db: Database, club: string, seed: number): Season {
   const world: Database = structuredClone(db);
   // Only the leagues this career can meet are kept, which keeps saves small.
   const nation = nationFor(db.clubs, c);
-  world.clubs = world.clubs.filter(x => inEL(x) || x.ec || clubNation(x) === nation || x.lower && nation === 'lt');
+  world.clubs = world.clubs.filter(x => inEL(x) || clubNation(x) === nation || nation !== 'nba' && (x.ec || x.cl) || x.lower && nation === 'lt');
   const s: Season = { version: 3, career: undefined as unknown as Career, seed, club, world, economy: undefined as unknown as Economy, tactics: { ...DEFAULT_TACTICS }, lineup: defaultLineup(c), stage: 'regular', round: 1,
     games: makeSchedule(db.clubs.filter(inEL).map(x => x.id), seed), seeds: [], stats: {} };
   startDomestic(s);
   startEuroCup(s);
+  startChampions(s);
   s.economy = startEconomy(s);
   s.career = startCareer(s);
   return s;
@@ -103,11 +105,11 @@ const loser = (g: Game) => (g.hs! > g.as! ? g.away : g.home);
 
 /** Games that are due now. */
 export const pending = (s: Season): Game[] => s.slot === 'lt' || s.slot === 'cup' ? domesticPending(s, s.slot)
-  : s.slot === 'ec' ? euroPending(s)
+  : s.slot === 'ec' ? euroPending(s) : s.slot === 'cl' ? championsPending(s)
   : s.games.filter(g => g.stage === s.stage && g.round === s.round && g.hs === undefined);
 
 /** Every competition is over. */
-export const finished = (s: Season) => s.stage === 'done' && (!s.lt || s.lt.stage === 'done') && (!s.ec || s.ec.stage === 'done');
+export const finished = (s: Season) => s.stage === 'done' && (!s.lt || s.lt.stage === 'done') && (!s.ec || s.ec.stage === 'done') && (!s.cl || s.cl.stage === 'done');
 
 /** Moves to the next matchday that has games. Your main competition is played first each week. */
 function nextSlot(s: Season) {
@@ -160,11 +162,11 @@ function progress(s: Season) {
 }
 
 const gameSeed = (s: Season, g: Game) => {
-  const games = s.slot === 'lt' ? s.lt!.games : s.slot === 'cup' ? s.cup!.games : s.slot === 'ec' ? s.ec!.games : s.games;
-  return (s.seed + games.indexOf(g) * 7919 + (s.slot === 'lt' ? 500009 : s.slot === 'cup' ? 900001 : s.slot === 'ec' ? 1300021 : 0)) >>> 0;
+  const games = s.slot === 'lt' ? s.lt!.games : s.slot === 'cup' ? s.cup!.games : s.slot === 'ec' ? s.ec!.games : s.slot === 'cl' ? s.cl!.games : s.games;
+  return (s.seed + games.indexOf(g) * 7919 + (s.slot === 'lt' ? 500009 : s.slot === 'cup' ? 900001 : s.slot === 'ec' ? 1300021 : s.slot === 'cl' ? 1700023 : 0)) >>> 0;
 };
 /** Final Four games are played on a neutral court; the domestic league's finals are not. */
-const isNeutral = (s: Season, g: Game) => (s.slot === 'el' || s.slot === 'cup' || !s.slot) && (g.stage === 'semis' || g.stage === 'final');
+const isNeutral = (s: Season, g: Game) => (s.slot === 'el' || s.slot === 'cup' || s.slot === 'cl' || !s.slot) && (g.stage === 'semis' || g.stage === 'final');
 
 function setup(s: Season, g: Game): Match {
   const club = (id: string) => s.world.clubs.find(c => c.id === id)!;
@@ -193,8 +195,8 @@ export function liveMatch(s: Season): { match: Match; side: 0|1; game: Game } | 
 /** Plays one matchday. Returns the full result of the user's game, if they had one. */
 function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
   let mine: MatchResult | undefined;
-  const slot = s.slot ?? 'el', played = pending(s), stage = slot === 'lt' ? s.lt!.stage as Stage : slot === 'ec' ? s.ec!.stage as Stage : slot === 'cup' ? 'regular' : s.stage;
-  const stats = slot === 'el' ? s.stats : slot === 'ec' ? s.ec!.stats : s.lt!.stats;
+  const slot = s.slot ?? 'el', played = pending(s), stage = slot === 'lt' ? s.lt!.stage as Stage : slot === 'ec' ? s.ec!.stage as Stage : slot === 'cl' ? s.cl!.stage as Stage : slot === 'cup' ? 'regular' : s.stage;
+  const stats = slot === 'el' ? s.stats : slot === 'ec' ? s.ec!.stats : slot === 'cl' ? s.cl!.stats : s.lt!.stats;
   for (const g of played) {
     const isHome = g.home === s.club, isAway = g.away === s.club;
     let m = isHome || isAway ? coached : undefined;
@@ -212,7 +214,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
   }
   delete s.live;
   if (mine) { moraleAfterGame(s, mine); recordGame(s, mine); pressAfterGame(s, mine); }
-  if (slot === 'el') progress(s); else if (slot === 'ec') progressEuroCup(s); else progressDomestic(s, slot);
+  if (slot === 'el') progress(s); else if (slot === 'ec') progressEuroCup(s); else if (slot === 'cl') progressChampions(s); else progressDomestic(s, slot);
   if (slot === primary(s)) afterRound(s, stage, played);
   else afterSecondary(s, slot, played);
   injuriesAfterRound(s, stage, slot);
@@ -223,7 +225,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
 /** Whether the current matchday needs the user. Other competitions are played in the background. */
 function userSits(s: Season) {
   const mine = pending(s).some(g => g.home === s.club || g.away === s.club);
-  return !mine && (s.slot === 'lt' || s.slot === 'cup' || s.slot === 'ec' || primary(s) === 'lt');
+  return !mine && (s.slot === 'lt' || s.slot === 'cup' || s.slot === 'ec' || s.slot === 'cl' || primary(s) === 'lt');
 }
 
 /** Plays your next matchday, then any that do not involve you. */

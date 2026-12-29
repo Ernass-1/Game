@@ -45,7 +45,7 @@ test('a Lithuanian club is judged by the domestic league and can start a second 
 
 test('a career saved before the Lithuanian league still plays without it', () => {
   const old = newSeason(d, 'mad', 2) as any;
-  delete old.lt; delete old.ec; delete old.cup; delete old.week; delete old.slot;
+  delete old.lt; delete old.ec; delete old.cl; delete old.cup; delete old.week; delete old.slot;
   old.world.clubs = old.world.clubs.filter((c: any) => !c.noEL);
   const s = upgradeSave(d, old);
   while (s.stage !== 'done') { playRound(s); s.economy.fired = false; }

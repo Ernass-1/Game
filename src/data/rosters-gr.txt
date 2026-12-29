@@ -3,14 +3,14 @@
 @hpao|Thessaloniki Eagles|PTH|Thessaloniki|#111111|69|ec
 Trevor Hudgens|PG|183|27|73|s
 Nate Renfroe|PF|201|31|70|d
-@haek|Athens Yellow Eagles|AYE|Athens|#f9a825|69|
+@haek|Athens Yellow Eagles|AYE|Athens|#f9a825|69|cl
 Frank Bartley IV|SG|188|32|72|s
 Dimitris Flionas|PG|189|27|69|d
-@hpro|Patras Fire|PTF|Patras|#ef6c00|64|
-@hper|Peristeri Westsiders|PRW|Peristeri|#1565c0|65|
+@hpro|Patras Fire|PTF|Patras|#ef6c00|64|cl
+@hper|Peristeri Westsiders|PRW|Peristeri|#1565c0|65|cl
 @hkol|Rhodes Colossus|RHD|Rhodes|#0d47a1|62|
 @hmar|Marousi Northerners|MRS|Marousi|#c62828|61|
-@hkar|Karditsa Plains|KRD|Karditsa|#2e7d32|62|
+@hkar|Karditsa Plains|KRD|Karditsa|#2e7d32|62|cl
 @hpan|Nea Smyrni Panthers|NSP|Nea Smyrni|#b71c1c|63|
 @hmyk|Mykonos Islanders|MYK|Mykonos|#00acc1|61|
 @hira|Thessaloniki Blues|IRA|Thessaloniki|#1976d2|61|
