@@ -179,6 +179,7 @@ function setup(s: Season, g: Game): Match {
     homeLineup: home.lineup, awayLineup: away.lineup,
     homeRoles: isHome ? s.roles : undefined, awayRoles: isAway ? s.roles : undefined,
     // A game saved half-way by the previous version must replay as it was played.
+    aiPress: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 3,
     ai: s.live && !s.live.v && (isHome || isAway) ? undefined : [!isHome, !isAway],
   });
 }

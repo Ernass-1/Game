@@ -92,6 +92,15 @@ const scroll = (inner: string) => `<div class="scroll"><table>${inner}</table></
 const head = (cells: string) => `<tr class="head">${cells}</tr>`;
 const select = (key: keyof Tactics, label: string, opts: [string, string][]) =>
   `<label>${label}<select data-tactic="${key}">${opts.map(([v, t]) => `<option value="${v}"${season!.tactics[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+/** The game plan choices; the first of each list is what you get if you change nothing. */
+const PLANS: Partial<Record<keyof Tactics, [string, [string, string][]]>> = {
+  play: ['Main play', [['motion','Motion'],['pnr','Pick and roll'],['iso','Isolation'],['post','Post up'],['offball','Off-ball screens']]],
+  glass: ['After a shot', [['normal','Balanced'],['crash','Crash the glass'],['back','Get back']]],
+  coverage: ['Pick and roll defense', [['normal','Normal'],['drop','Drop'],['hedge','Hedge'],['trap','Trap']]],
+  press: ['Press', [['off','Off'],['on','Full court']]],
+  aggression: ['Aggressiveness', [['normal','Normal'],['hard','Physical'],['careful','Avoid fouls']]],
+};
+const plan = (key: keyof Tactics) => select(key, PLANS[key]![0], PLANS[key]![1]);
 const myGame = (s: Season) => pending(s).find(g => g.home === s.club || g.away === s.club);
 /** True while the user's club can still play again. */
 
@@ -241,11 +250,12 @@ function team(s: Season) {
   const away = D.loanedOut(s), youthTeam = !isNBA(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', ...(youthTeam ? ['academy'] : [])]);
   const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ...(youthTeam ? [['academy', 'Youth'] as [string, string]] : [])]);
   if (view === 'academy') return top + youthView(s);
-  if (view === 'tactics') return top + `<div class="card"><h2>Game plan</h2><div class="grid trio">`
+  if (view === 'tactics') return top + `<div class="card"><h2>Game plan</h2><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">`
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
-    + `</div></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label></div>`;
+    + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(plan).join('')
+    + `</div><p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label></div>`;
   if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p><div class="card grid">`
     + players.map(p => `<label>${esc(p.name)} · ${p.pos}<select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
       `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
@@ -496,10 +506,11 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
   if (view === 'feed') return html + (coach!.match.events.length ? feed : '<p>Press Next play to tip off.</p>');
   if (view === 'subs') return html + subs;
   const t = me.tactics;
-  const pick = (key: keyof Tactics, label: string, opts: string[]) => `<label>${label}<select data-live="${key}">${opts.map(o => option(o, o[0].toUpperCase() + o.slice(1), t[key])).join('')}</select></label>`;
+  const pick = (key: keyof Tactics, label: string, opts: string[]) => `<label>${label}<select data-live="${key}">${opts.map(o => option(o, o[0].toUpperCase() + o.slice(1), t[key] ?? '')).join('')}</select></label>`;
   if (view === 'timeout') return html + `<p>Rests your five and breaks their momentum. Choose what to say.</p>`
     + ([['encourage', 'Encourage: safe, small lift'], ['demand', 'Demand more: for when you trail'], ['calm', 'Stay calm: for a close game']] as const).map(([k, l]) => `<button class="ghost" data-talk="${k}">${l}</button>`).join('');
   if (view === 'tactics') return html + pick('pace', 'Pace', ['slow','normal','fast']) + pick('focus', 'Offense', ['inside','balanced','outside']) + pick('defense', 'Defense', ['man','zone','switch'])
+    + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(k => `<label>${PLANS[k]![0]}<select data-live="${k}">${PLANS[k]![1].map(([v, l]) => option(v, l, t[k] ?? PLANS[k]![1][0][0])).join('')}</select></label>`).join('')
     + `<label>Go-to player in a close finish<select data-live="goto">${option('', 'Nobody in particular', me.goTo)}${me.players.map(p => option(p.id, p.name, me.goTo)).join('')}</select></label>
       <label class="check"><input type="checkbox" data-live="fouling"${me.fouling ? ' checked' : ''}> Foul late when trailing</label>`;
   const theirs = opp.players.filter(p => p.on || me.matchups[p.id] || me.double === p.id);
@@ -581,7 +592,7 @@ app.addEventListener('click', e => {
   if (job && season) { C.takeJob(season, job); flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {
     if (season.lineup.starters.length !== 5) tab = 'team';
-    else { season.live = { v: 2, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
+    else { season.live = { v: 3, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
   if (season && b.dataset.draft !== undefined) { flash = draftPick(season, b.dataset.draft || undefined).text; save(); render(); return; }

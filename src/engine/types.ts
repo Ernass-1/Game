@@ -30,6 +30,12 @@ export interface Tactics {
   pace: 'slow'|'normal'|'fast';
   focus: 'inside'|'balanced'|'outside';
   defense: 'man'|'zone'|'switch';
+  // Left out means the plain choice, so older saves play as they did.
+  play?: 'motion'|'pnr'|'iso'|'post'|'offball';
+  coverage?: 'normal'|'drop'|'hedge'|'trap';
+  press?: 'off'|'on';
+  aggression?: 'normal'|'hard'|'careful';
+  glass?: 'normal'|'crash'|'back';
 }
 export const DEFAULT_TACTICS: Tactics = { pace:'normal', focus:'balanced', defense:'man' };
 
