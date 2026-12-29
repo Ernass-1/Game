@@ -7,6 +7,9 @@ import * as M from '../src/engine/market.ts';
 import * as cap from '../src/engine/cap.ts';
 import * as D from '../src/engine/draft.ts';
 import * as T from '../src/engine/trade.ts';
+import * as A from '../src/engine/academy.ts';
+import * as Deals from '../src/engine/deals.ts';
+import { Rng } from '../src/engine/rng.ts';
 import { simulateMatch } from '../src/engine/match.ts';
 
 const db = JSON.parse(readFileSync(new URL('../src/data/database.json', import.meta.url), 'utf8'));
@@ -53,4 +56,16 @@ test('clubs refuse lopsided trades and accept generous ones', () => {
   assert.equal(M.clubOf(s, star.id)!.id, other.id);
   assert.equal(M.clubOf(s, scrub.id)!.id, s.club);
   assert.equal(s.economy.contracts[star.id].salary, salary);
+});
+
+test('NBA clubs send trade offers you can accept, and have no youth team', () => {
+  const s = nba();
+  assert.deepEqual(A.academy(s), []);
+  s.career.cap = 10 ** 7;
+  for (let i = 1; i < 40 && !s.economy.bids?.length; i++) Deals.makeBid(s, new Rng(i), 1);
+  const offer = s.economy.bids![0];
+  assert.ok(offer.get!.length >= 1);
+  assert.ok(Deals.answerBid(s, offer.player, true).ok);
+  assert.equal(M.clubOf(s, offer.player)!.id, offer.club);
+  for (const id of offer.get!) assert.equal(M.clubOf(s, id)!.id, s.club);
 });

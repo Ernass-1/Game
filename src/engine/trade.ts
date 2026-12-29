@@ -1,6 +1,7 @@
 // Player-for-player trades between NBA clubs, proposed by you.
 import type { Season } from './season.ts';
-import type { Player } from './types.ts';
+import type { Club, Player } from './types.ts';
+import type { Rng } from './rng.ts';
 import * as M from './market.ts';
 import { isNBA, salaryCap, taxLine } from './cap.ts';
 
@@ -52,6 +53,10 @@ export function trade(s: Season, clubId: string, give: string[], get: string[]):
   const best = [...club.players].sort((a, b) => M.overall(b) - M.overall(a))[0];
   const need = bundle(s, into) * (into.includes(best) ? 1.3 : 1.08), offer = bundle(s, out);
   if (offer < need) return no(offer > need * 0.85 ? `${club.name} are close to saying yes, but want a bit more.` : `${club.name} say no: this is well short of what they want.`);
+  return swap(s, club, out, into);
+}
+
+function swap(s: Season, club: Club, out: Player[], into: Player[]): M.Reply {
   const deals = new Map([...out, ...into].map(p => [p.id, s.economy.contracts[p.id]]));
   for (const p of out) M.move(s, p.id, club.id, deals.get(p.id));
   for (const p of into) M.move(s, p.id, s.club, deals.get(p.id));
@@ -61,4 +66,31 @@ export function trade(s: Season, clubId: string, give: string[], get: string[]):
   const text = `Trade with ${club.name}: ${names(into)} in, ${names(out)} out.`;
   s.economy.news.unshift(text);
   return { ok: true, text };
+}
+
+/** Another club asks for one of your better players and offers one or two of its own, at a price it finds fair. */
+export function tradeOffer(s: Season, rng: Rng, taken: string[]): { player: string; club: string; get: string[] } | undefined {
+  const by = (l: Player[]) => [...l].sort((a, b) => M.overall(b) - M.overall(a));
+  const wanted = by(M.roster(s)).filter(p => tradable(s, p) && !taken.includes(p.id)).slice(0, 8);
+  const clubs = s.world.clubs.filter(c => c.nat === 'nba' && c.id !== s.club);
+  for (let attempt = 0; attempt < 30 && wanted.length; attempt++) {
+    const p = rng.pick(wanted), club = rng.pick(clubs), theirs = by(club.players);
+    if (M.overall(p) <= M.overall(theirs[5] ?? p)) continue;
+    const spare = theirs.slice(1).filter(x => tradable(s, x)), price = worth(s, p);
+    const packages = [...spare.map(x => [x]), ...spare.flatMap((x, i) => spare.slice(i + 1).map(y => [x, y]))].filter(list => {
+      const v = bundle(s, list);
+      return v >= price * 0.85 && v <= price * 1.08 && !blocked(s, s.club, [p], list) && !blocked(s, club.id, list, [p]);
+    });
+    if (packages.length) return { player: p.id, club: club.id, get: rng.pick(packages).map(x => x.id) };
+  }
+}
+
+/** Takes up a club's offer, if it still works for both sides. */
+export function acceptOffer(s: Season, clubId: string, give: string, get: string[]): M.Reply {
+  const club = s.world.clubs.find(c => c.id === clubId)!;
+  const out = M.roster(s).filter(p => p.id === give && tradable(s, p)), into = club.players.filter(p => get.includes(p.id) && tradable(s, p));
+  if (!M.windowOpen(s) || !out.length || into.length !== get.length) return { ok: false, text: 'That offer is no longer there.' };
+  const mine = blocked(s, s.club, out, into), theirs = blocked(s, club.id, into, out);
+  if (mine || theirs) return { ok: false, text: mine ? `Your club ${mine}.` : `${club.name} ${theirs}.` };
+  return swap(s, club, out, into);
 }

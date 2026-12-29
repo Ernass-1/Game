@@ -1,3 +1,4 @@
+import { tradeOffer, acceptOffer } from './trade.ts';
 import { isNBA } from './cap.ts';
 // Loans, bids for your players, playoff bonuses, NBA exit clauses and friendlies.
 import { Rng } from './rng.ts';
@@ -7,7 +8,7 @@ import * as M from './market.ts';
 import type { Season } from './season.ts';
 import type { Player } from './types.ts';
 
-export interface Bid { player: string; club: string; fee: number; until: number }
+export interface Bid { /** NBA: the players offered in exchange, instead of a fee. */ get?: string[]; player: string; club: string; fee: number; until: number }
 export interface Friendly { club: string; us: number; them: number }
 
 export const LOAN_OUT_AGE = 24, LOAN_IN_AGE = 25, MAX_FRIENDLIES = 3;
@@ -70,6 +71,13 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
   const open = (e.bids ?? []).filter(b => M.windowOpen(s) && b.until >= s.round && M.clubOf(s, b.player)?.id === s.club);
   e.bids = open;
   if (!M.windowOpen(s) || open.length >= 2 || !rng.chance(chance)) return;
+  if (isNBA(s)) {
+    const offer = tradeOffer(s, rng, open.map(b => b.player));
+    if (!offer) return;
+    open.push({ ...offer, fee: 0, until: s.round + 1 });
+    e.news.unshift(`${s.world.clubs.find(c => c.id === offer.club)!.name} want to trade for ${M.findPlayer(s, offer.player)!.name}`);
+    return;
+  }
   const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id)).slice(0, 8);
   if (!players.length) return;
   const p = rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
@@ -84,6 +92,10 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
 export function answerBid(s: Season, id: string, accept: boolean): M.Reply {
   const e = s.economy, bid = e.bids?.find(b => b.player === id), p = M.findPlayer(s, id);
   if (!bid || !p) return no('That offer is no longer there.');
+  if (bid.get) {
+    if (!accept) { e.bids = e.bids!.filter(b => b !== bid); return { ok: true, text: `You turned down the trade for ${p.name}.` }; }
+    return acceptOffer(s, bid.club, id, bid.get);
+  }
   if (accept && M.roster(s).length <= M.MIN_ROSTER) return no(`You need at least ${M.MIN_ROSTER} players.`);
   e.bids = e.bids!.filter(b => b !== bid);
   if (!accept) return { ok: true, text: `You turned down the offer for ${p.name}.` };

@@ -102,8 +102,12 @@ function box(t: TeamResult) {
 }
 
 function bids(s: Season) {
-  return (s.economy.bids ?? []).filter(b => M.clubOf(s, b.player)?.id === s.club).map(b => {
+  return (s.economy.bids ?? []).filter(b => M.clubOf(s, b.player)?.id === s.club && (b.get ?? []).every(id => M.clubOf(s, id)?.id === b.club)).map(b => {
     const p = M.findPlayer(s, b.player)!;
+    if (b.get) {
+      const who = (id: string) => { const x = M.findPlayer(s, id)!; return `<p>${pname(x)} · OVR ${overall(x)}, age ${x.age}, ${M.money(s.economy.contracts[id].salary)}</p>`; };
+      return `<div class="card"><small>Trade offer from ${tag(b.club)}</small><p><b>You get</b></p>${b.get.map(who).join('')}<p><b>You send</b></p>${who(p.id)}<button data-sell="${p.id}">Accept trade</button><button class="ghost" data-keep="${p.id}">Turn it down</button></div>`;
+    }
     return `<div class="card"><small>Transfer offer</small><p>${tag(b.club)} offer <b>${M.money(b.fee)}</b> for ${pname(p)} (OVR ${overall(p)}).</p><button data-sell="${p.id}">Sell him</button><button class="ghost" data-keep="${p.id}">Turn it down</button></div>`;
   }).join('');
 }
@@ -234,8 +238,8 @@ function youthView(s: Season) {
 function team(s: Season) {
   const c = s.world.clubs.find(x => x.id === s.club)!, total = Object.values(s.lineup.minutes).reduce((a, b) => a + b, 0);
   const players = [...c.players].sort((a, b) => Number(s.lineup.starters.includes(b.id)) - Number(s.lineup.starters.includes(a.id)) || overall(b) - overall(a));
-  const away = D.loanedOut(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', 'academy']);
-  const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ['academy', 'Youth']]);
+  const away = D.loanedOut(s), youthTeam = !isNBA(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', ...(youthTeam ? ['academy'] : [])]);
+  const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ...(youthTeam ? [['academy', 'Youth'] as [string, string]] : [])]);
   if (view === 'academy') return top + youthView(s);
   if (view === 'tactics') return top + `<div class="card"><h2>Game plan</h2><div class="grid trio">`
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
@@ -448,7 +452,7 @@ function finances(s: Season) {
   const view = current('money', ['board', 'staff', 'ledger', 'news']);
   const top = seg('money', [['board', 'Board'], ['staff', 'Staff'], ['ledger', 'Payments'], ['news', 'News']]);
   if (view === 'staff') return top + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + `<p>Your staff cost ${M.money(staffCost(s))} a season. Replacing someone costs a quarter of his salary.</p>`
-    + STAFF_ROLES.map(r => { const now = staff(s)[r]; return `<div class="card"><h2>${STAFF[r].label}</h2><div class="row"><b>${esc(now.name)} ${chip(now.rating)}</b><small>${M.money(now.salary)}</small></div><p><small>${STAFF[r].does}.</small></p><details data-panel="${r}"><summary>Replace</summary>`
+    + STAFF_ROLES.map(r => { const now = staff(s)[r]; return `<div class="card"><h2>${r === 'youth' && isNBA(s) ? 'Development coach' : STAFF[r].label}</h2><div class="row"><b>${esc(now.name)} ${chip(now.rating)}</b><small>${M.money(now.salary)}</small></div><p><small>${STAFF[r].does}.</small></p><details data-panel="${r}"><summary>Replace</summary>`
       + candidates(s, r).map(c => `<button class="ghost" data-hire="${r}:${esc(c.name)}">Hire ${esc(c.name)} ${chip(c.rating)} · ${M.money(c.salary)}</button>`).join('') + `</details></div>`; }).join('');
   if (view === 'ledger') return top + (e.ledger.length ? scroll(e.ledger.map(x => `<tr><th>${x.round} · ${esc(x.text)}</th><td>${x.amount > 0 ? '+' : '−'}${M.money(Math.abs(x.amount))}</td></tr>`).join('')) : '<p>No payments yet.</p>');
   if (view === 'news') return top + (e.news.length ? scroll(e.news.map(n => `<tr><th>${esc(n)}</th></tr>`).join('')) : '<p>Nothing yet.</p>');

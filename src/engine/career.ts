@@ -240,7 +240,7 @@ export function startOffseason(s: Season) {
   k.report.push(`New salary budget: ${M.money(e.salaryBudget)}.`);
 
   e.bids = [];
-  if (!isNBA(s)) makeBid(s, rng, 0.7);
+  makeBid(s, rng, 0.7);
   startDraft(s);
   M.fixLineup(s);
   const strength = s.world.clubs.find(c => c.id === s.club)!.strength;
