@@ -41,6 +41,12 @@ nav .more{display:none}.sheet{position:fixed;left:0;right:0;bottom:50px;z-index:
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}.stats div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 4px;text-align:center}.stats b{display:block;font-size:15px}.stats small{font-size:11px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .clubs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.clubs button{margin:0;text-align:left;font-weight:500;font-size:13px}
+input[type=search]{width:100%;min-width:0;padding:8px 10px}
+.picker{display:flex;flex-direction:column;gap:10px;margin-top:10px}.preview{order:-1;scroll-margin-top:8px}.preview .card{margin:0}
+.picks{display:flex;flex-direction:column;gap:6px}.picks button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin:0;text-align:left;padding:6px 10px}
+.picks .badge{width:36px;height:36px;font-size:11px}.picks b,.picks small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.picks small{font-weight:400}
+.picks button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.who{display:flex;align-items:center;gap:10px;margin-bottom:8px}.who h3{margin:0;font-size:16px}.stats.three{grid-template-columns:repeat(3,1fr)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid.trio{grid-template-columns:repeat(3,1fr)}label{display:grid;gap:4px;color:var(--mute);margin-bottom:8px;font-size:12px}label select,label input[type=number]{font-size:14px;width:100%}label.check{display:flex;align-items:center;gap:8px}
 .groups{display:grid;grid-template-columns:1fr 1fr;gap:8px}.groups .card{margin:0;padding:8px 10px}
 .rating{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 0;font-size:13px;text-transform:capitalize}
@@ -101,6 +107,7 @@ body{font-size:13px}main{padding:8px}
 ul{max-height:calc(100vh - 80px)}
 }
 @media (orientation:landscape) and (min-width:560px){
+.picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.preview{order:0;grid-column:2;grid-row:1;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow-y:auto}
 .livecols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;align-items:start}.livecols>div:first-child{position:sticky;top:8px}.livecols .board{position:static}
 .start{grid-template-columns:1fr 1fr}
 }

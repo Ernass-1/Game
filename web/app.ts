@@ -655,6 +655,46 @@ function tick() {
   render();
 }
 
+/** The new career screen: choose a league, look a club over, then take the job. */
+let pickLeague = 'el', pickClub: string | undefined, pickSearch = '', preview: Season | undefined, pickSeed = 0;
+const newPicker = () => { pickClub = undefined; preview = undefined; pickSearch = ''; pickSeed = (Math.random() * 2 ** 31) | 0; };
+type Entry = Database['clubs'][number];
+/** How good a squad is, on the same scale as the players: the average of its ten best. */
+const squadRating = (c: Entry) => { const best = c.players.map(p => M.overall(p)).sort((a, b) => b - a).slice(0, 10); return Math.round(best.reduce((t, v) => t + v, 0) / (best.length || 1)); };
+const ratingChip = (v: number) => `<span class="r r${v >= 75 ? 4 : v >= 68 ? 3 : v >= 60 ? 1 : 2}">${v}</span>`;
+function leagues(): [string, string, Entry[]][] {
+  const abroad = (c: Entry) => !!c.noEL && !clubNation(c) && !c.lower;
+  return ([['el', db.competition, db.clubs.filter(inEL)],
+    ...Object.entries(NATIONS).map(([key, n]) => [key, n.league, db.clubs.filter(c => !c.lower && clubNation(c) === key)]),
+    ['ec', 'EuroCup, other countries', db.clubs.filter(c => abroad(c) && c.ec)],
+    ['cl', 'Champions League, other countries', db.clubs.filter(c => abroad(c) && c.cl)]] as [string, string, Entry[]][]).filter(([, , list]) => list.length);
+}
+function pickList() {
+  const q = pickSearch.trim().toLowerCase();
+  const found = q ? db.clubs.filter(c => !c.lower && `${c.name} ${c.city}`.toLowerCase().includes(q)) : (leagues().find(l => l[0] === pickLeague) ?? leagues()[0])[2];
+  const list = found.map(c => [c, squadRating(c)] as const).sort((a, b) => b[1] - a[1]);
+  return list.length ? list.map(([c, v]) => `<button class="ghost" data-club="${c.id}"${c.id === pickClub ? ' aria-pressed="true"' : ''}><span class="badge" style="background:${c.color}">${esc(c.short)}</span><span><b>${esc(c.name)}</b><small>${esc(c.city)}</small></span>${ratingChip(v)}</button>`).join('') : '<p>No club by that name.</p>';
+}
+function pickPreview() {
+  if (!pickClub) return '<div class="card"><p>Tap a club to see its squad, money and what the board expects.</p></div>';
+  // The preview is the career you get: same seed, so the money and the goal are exact.
+  if (preview?.club !== pickClub) preview = newSeason(db, pickClub, pickSeed);
+  const c = db.clubs.find(x => x.id === pickClub)!, e = preview.economy, at = clubNation(c);
+  const comps = [inEL(c) ? db.competition : '', at ? NATIONS[at].league : '', c.ec ? 'EuroCup' : '', c.cl ? 'Champions League' : ''].filter(Boolean);
+  const best = [...c.players].sort((a, b) => M.overall(b) - M.overall(a)).slice(0, 5);
+  return `<div class="card"><div class="who"><span class="badge" style="background:${c.color}">${esc(c.short)}</span><div><h3>${esc(c.name)}</h3><small>${esc(comps.join(' · '))}</small></div></div>`
+    + `<div class="stats three"><div><b>${squadRating(c)}</b><small>Squad</small></div><div><b>${M.money(e.salaryBudget)}</b><small>Salary budget</small></div><div><b>${M.money(e.cash)}</b><small>Cash</small></div></div>`
+    + `<p>Board goal: <b>${esc(M.GOALS[e.goal])}</b></p>`
+    + `<button data-start="1">Manage this club</button>`
+    + `<h2>Best players</h2>${best.map(p => `<div class="rating"><span>${esc(p.name)} <small>${p.pos}, ${p.age}</small></span>${ratingChip(overall(p))}</div>`).join('')}</div>`;
+}
+function picker() {
+  return `<button class="ghost back" data-act="menu">← Main menu</button><h1>Choose your club</h1>`
+    + `<div class="pair"><select id="league" aria-label="League">${leagues().map(([key, name, list]) => `<option value="${key}"${key === pickLeague ? ' selected' : ''}>${esc(name)} (${list.length})</option>`).join('')}</select>`
+    + `<input type="search" id="find" placeholder="Search all clubs" aria-label="Search all clubs" value="${esc(pickSearch)}"></div>`
+    + `<div class="picker"><div class="picks">${pickList()}</div><div class="preview">${pickPreview()}</div></div>`;
+}
+
 function render() {
   app.classList.remove('shell');
   if (screen === 'game' && season?.live && coach) {
@@ -667,7 +707,7 @@ function render() {
   if (screen === 'settings') { app.innerHTML = settings(); return; }
   if (screen === 'load' || (screen === 'save' && season)) { app.innerHTML = slotScreen(screen === 'save'); return; }
   if (screen === 'clubs' || !season) {
-    app.innerHTML = `<button class="ghost back" data-act="menu">← Main menu</button><h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.ec)], ['Champions League, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.cl)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${dot(c)}</button>`).join('')}</div>`).join('')}`;
+    app.innerHTML = picker();
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
@@ -703,11 +743,17 @@ app.addEventListener('click', e => {
   if (saveSlot) { if (b.textContent === 'Overwrite' && unsure()) return; b.disabled = true; void saveTo(Number(saveSlot)); return; }
   if (loadSlot) { if (season && unsure()) return; b.disabled = true; void loadFrom(Number(loadSlot)); return; }
   if (erase) { if (unsure()) return; Slots.remove(Number(erase)); slotNote = ''; render(); return; }
+  if (act === 'newgame') newPicker();
   if (act === 'menu' || act === 'newgame' || act === 'resume' || act === 'save' || act === 'load' || act === 'settings') {
     screen = act === 'menu' ? 'menu' : act === 'newgame' ? 'clubs' : act === 'resume' ? 'game' : act; slotNote = '';
     more = false; confirmQuit = false; open = undefined; flash = ''; render(); scrollTo(0, 0); return;
   }
-  if (pick && season && !season.economy.fired && b.dataset.sure === undefined) { b.dataset.sure = ''; b.textContent = 'Tap again to replace your career'; return; }
+  if (pick) {
+    pickClub = pick; render();
+    // Held upright, the club card sits above the list.
+    document.querySelector('.preview')?.scrollIntoView({ block: 'nearest' }); return;
+  }
+  if (b.dataset.start && season && !season.economy.fired && b.dataset.sure === undefined) { b.dataset.sure = ''; b.textContent = 'Tap again to replace your career'; return; }
   if (to || who || act === 'next' || act === 'offseason') window.scrollTo(0, 0);
   if (to) more = false;
   if (section) { const [key, id] = section.split(':'); sub[key] = id; render(); return; }
@@ -755,11 +801,11 @@ app.addEventListener('click', e => {
   }
   if (who && season) { open = who; more = false; flash = ''; sub.player = 'ratings'; offerRole = 'rotation'; render(); scrollTo(0, 0); return; }
   if (to || act === 'back') { open = undefined; flash = ''; }
-  if (pick) { season = newSeason(db, pick, (Math.random() * 2 ** 31) | 0); last = undefined; coach = undefined; tab = 'home'; screen = 'game'; }
+  if (b.dataset.start && preview) { season = preview; preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; }
   else if (to) tab = to;
   else if (act === 'back') { render(); return; }
   else if (!season) return;
-  else if (act === 'restart') { screen = 'clubs'; scrollTo(0, 0);
+  else if (act === 'restart') { screen = 'clubs'; newPicker(); scrollTo(0, 0);
   } else if (act === 'offseason') { flash = ''; C.startOffseason(season); }
   else if (act === 'next') { flash = ''; if (C.startNextSeason(season, db)) last = undefined; }
   else if (act === 'hurt' && open) { const i = season.career.injuries[open]; if (i?.knock) i.playHurt = !i.playHurt; }
@@ -784,10 +830,18 @@ app.addEventListener('click', e => {
     if (season.lineup.starters.length !== 5) { tab = 'team'; }
     else { flash = ''; simNote = ''; sub.home = 'now'; tab = 'home'; open = undefined; last = playToday(season) ?? last; }
   }
-  confirmQuit = false; save(); render(); if (to || pick) scrollTo(0, 0);
+  confirmQuit = false; save(); render(); if (to || b.dataset.start) scrollTo(0, 0);
+});
+// Only the list is redrawn while typing, so the search box keeps the cursor.
+app.addEventListener('input', e => {
+  const el = e.target as HTMLInputElement;
+  if (el.id !== 'find') return;
+  pickSearch = el.value;
+  document.querySelector('.picks')!.innerHTML = pickList();
 });
 app.addEventListener('change', e => {
   const el = e.target as HTMLInputElement;
+  if (el.id === 'league') { pickLeague = el.value; pickSearch = ''; newPicker(); render(); return; }
   if (el.id === 'file') {
     const f = el.files?.[0];
     if (f && f.size > N.MAX_SIZE) { nameNote = ['The file is too large.']; render(); }
