@@ -6,7 +6,7 @@ import type { Club } from './types.ts';
 export interface League { games: Game[]; stage: 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'; round: number; champion?: string; stats: Record<string, Totals> }
 export interface Cup { games: Game[]; champion?: string }
 
-export type Nation = 'lt'|'es'|'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba';
+export type Nation = 'lt'|'es'|'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba'|'int';
 export const NATIONS: Record<Nation, { league: string; cup: string; label: string }> = {
   lt: { league: 'Lithuanian League', cup: "King's Cup", label: 'Lithuania' },
   es: { league: 'Spanish League', cup: 'Spanish Cup', label: 'Spain' },
@@ -16,6 +16,8 @@ export const NATIONS: Record<Nation, { league: string; cup: string; label: strin
   it: { league: 'Italian League', cup: 'Italian Cup', label: 'Italy' },
   adr: { league: 'Adriatic League', cup: 'Adriatic Super Cup', label: 'Adriatic' },
   de: { league: 'German League', cup: 'German Cup', label: 'Germany' },
+  // Clubs from countries with too few teams here for a league of their own play each other in this one.
+  int: { league: 'International League', cup: 'International Cup', label: 'International' },
   nba: { league: 'NBA', cup: 'NBA Cup', label: 'NBA' },
 };
 export const nation = (s: Season): Nation => s.nation ?? 'lt';

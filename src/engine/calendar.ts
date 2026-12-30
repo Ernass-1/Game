@@ -27,3 +27,6 @@ export function fixtures(s: Season): Fixture[] {
   const of = (slot: Slot, games: Game[]) => games.filter(g => g.home === s.club || g.away === s.club).map(game => ({ date: gameDate(s, slot, game), slot, game }));
   return [...of('el', s.games), ...of('ec', s.ec?.games ?? []), ...of('cl', s.cl?.games ?? []), ...of('lt', s.lt?.games ?? []), ...of('cup', s.cup?.games ?? [])].sort((a, b) => a.date - b.date);
 }
+
+/** The club's next game, which may be several matchdays away. */
+export const nextFixture = (s: Season): Fixture | undefined => fixtures(s).find(f => f.game.hs === undefined);

@@ -22,7 +22,7 @@ import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole 
 import data from '../src/data/database.json';
 import { newSeason, upgradeSave, liveMatch, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
 import { inEL, playable, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
-import { fixtures, gameDate, type Fixture } from '../src/engine/calendar.ts';
+import { fixtures, gameDate, nextFixture, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
 import * as N from '../src/engine/names.ts';
@@ -194,14 +194,15 @@ function pressCard(s: Season) {
 
 function home(s: Season) {
   if (s.stage === 'offseason') return summer(s);
-  const g = myGame(s), row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1], e = s.economy;
+  const next = nextFixture(s), g = next?.game, row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1], e = s.economy;
   const top = last ? seg('home', [['now', 'Overview'], ['last', 'Last game']]) : '';
   if (last && current('home', ['now', 'last']) === 'last') return top + lastGame();
-  let html = `<div class="card"><small>${dayName(today(s))} · ${stageName(s)}</small>`;
+  const about = !next || next.slot === s.slot ? stageName(s) : { el: s.world.competition, ec: 'EuroCup', cl: 'Champions League', lt: ltName(), cup: cupName() }[next.slot];
+  let html = `<div class="card"><small>${dayName(today(s))} · ${esc(about)}</small>`;
   if (e.fired) html += `<h3>The board has fired you</h3><p>Results fell too far below the goal: ${M.GOALS[e.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
   else if (finished(s)) html += [[s.world.competition, s.champion], [ltName(), s.lt?.champion], [cupName(), s.cup?.champion], ['EuroCup', s.ec?.champion], ['Champions League', s.cl?.champion]].filter(([, id]) => id).map(([n, id]) => `<div class="row"><span>${esc(n!)} champions</span><b>${tag(id!)}</b></div>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
   else {
-    const ready = gameToday(s), when = g && gameDate(s, s.slot ?? 'el', g), wait = when ? Math.round((when - today(s)) / DAY) : 0;
+    const ready = gameToday(s), when = next?.date, wait = when ? Math.round((when - today(s)) / DAY) : 0;
     html += g ? `<div class="match"><div>${badge(g.home)}<b>${esc(club(g.home).name)}</b></div><em>vs</em><div>${badge(g.away)}<b>${esc(club(g.away).name)}</b></div></div>` : '<h3>No game coming up</h3>';
     html += ready ? `<div class="pair"><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Instant result</button></div>`
       : g ? `<p>Game ${wait === 1 ? 'tomorrow' : `in ${wait} days`}.</p>` : '';
@@ -795,7 +796,7 @@ function render() {
   const views = { home, team, market, finances, table, games, leaders, history };
   const labels: Record<string, string> = { home: 'Home', team: 'Squad', market: 'Market', games: 'Calendar', table: 'Tables', finances: 'Club', leaders: 'Leaders', history: 'History' };
   const main = ['home', 'team', 'market', 'games'];
-  const p = open ? M.findPlayer(season, open) : undefined, mine = club(season.club), g = season.stage === 'offseason' || finished(season) || season.economy.fired ? undefined : myGame(season);
+  const p = open ? M.findPlayer(season, open) : undefined, mine = club(season.club), g = season.stage === 'offseason' || finished(season) || season.economy.fired ? undefined : nextFixture(season)?.game;
   const item = (k: string, cls = '') => `<button class="${cls}" data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${labels[k]}</button>`;
   // The header button moves the days on, or takes you to the match waiting on the home screen.
   const onward = season.stage === 'offseason' || finished(season) || season.economy.fired ? ''

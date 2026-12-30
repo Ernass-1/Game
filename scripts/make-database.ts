@@ -149,5 +149,7 @@ for (const c of out) if (['uni','ucm','bil','jov','ryt'].includes(c.id)) c.cl = 
 const ids = out.map(c => c.id), shorts = out.map(c => c.short);
 if (new Set(ids).size !== ids.length || new Set(shorts).size !== shorts.length) throw new Error('Club ids and short names must be unique');
 const db: Database = { version: 1, competition: 'Continental League', clubs: out, freeAgents };
+// EuroCup and Champions League visitors from smaller basketball countries share one league.
+for (const c of out) if (c.noEL && !c.nat && !c.es && !c.lt && !c.lower && (c.ec || c.cl)) c.nat = 'int';
 writeFileSync(new URL('../src/data/database.json', import.meta.url), JSON.stringify(db));
 console.log(out.length, 'clubs,', out.reduce((n, c) => n + c.players.length, 0), 'players');

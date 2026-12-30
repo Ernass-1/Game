@@ -19,7 +19,7 @@ export interface Club { id:string; name:string; short:string; city:string; color
   /** Plays in Lithuania (league or cup). */ lt?: boolean;
   /** Plays in the Spanish league. */ es?: boolean;
   /** Not a member of the continental league. */ noEL?: boolean;
-  /** Domestic league, for countries other than Lithuania and Spain. */ nat?: 'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba';
+  /** Domestic league, for countries other than Lithuania and Spain. */ nat?: 'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba'|'int';
   /** NBA conference. */ conf?: 'E'|'W';
   /** Plays in the Champions League. */ cl?: boolean;
   /** Plays in the EuroCup. */ ec?: boolean;
