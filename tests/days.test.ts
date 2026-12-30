@@ -58,3 +58,15 @@ test('the assistant can play your games while the days pass', async () => {
   for (let i = 0; i < 60; i++) { assert.notEqual(advanceDay(s, () => played++), 'Game day'); s.economy.fired = false; }
   assert.ok(played >= 8, `played ${played}`);
 });
+
+test('every club you can pick can start a career and play', async () => {
+  const { newSeason } = await import('../src/engine/season.ts');
+  const { advanceDay } = await import('../src/engine/days.ts');
+  const { playable } = await import('../src/engine/domestic.ts');
+  const { readFileSync } = await import('node:fs');
+  const db = JSON.parse(readFileSync(new URL('../src/data/database.json', import.meta.url), 'utf8'));
+  for (const c of db.clubs.filter(playable)) {
+    const s = newSeason(db, c.id, 3);
+    for (let i = 0; i < 6; i++) { advanceDay(s, () => {}); s.economy.fired = false; }
+  }
+});

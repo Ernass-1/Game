@@ -1,4 +1,4 @@
-import { endTalks } from './talks.ts';
+import { endTalks, prune } from './talks.ts';
 import { heal, DAY } from './injuries.ts';
 import { facility, type Facility } from './facilities.ts';
 import { qualify } from './qualify.ts';
@@ -12,7 +12,7 @@ import { Rng } from './rng.ts';
 import { defaultLineup, type Lineup } from './match.ts';
 import { makeSchedule, standings, finished, openSeason, type Season, type Stage, type Slot } from './season.ts';
 import { startEuroCup } from './eurocup.ts';
-import { inEL, primary, clubNation, nationFor, nation, home, startDomestic, ltStandings, allStats } from './domestic.ts';
+import { inEL, playable, primary, clubNation, nationFor, nation, home, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
 import { edge, staff } from './staff.ts';
 import type { Press } from './press.ts';
@@ -246,14 +246,15 @@ export function startOffseason(s: Season) {
   if (e.cash > e.salaryBudget * 0.6) { const taken = Math.round(e.cash - e.salaryBudget * 0.6); e.cash -= taken; k.report.push(`The owner took ${M.money(taken)} of spare cash out of the club.`); }
   k.report.push(`New salary budget: ${M.money(e.salaryBudget)}.`);
 
+  prune(s);
   e.bids = [];
   makeBid(s, rng, 0.7);
   startDraft(s);
   M.fixLineup(s);
   const strength = s.world.clubs.find(c => c.id === s.club)!.strength;
-  k.offers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && (e.fired ? c.strength <= strength : c.strength > strength && c.strength <= 58 + k.reputation * 0.3))
+  k.offers = s.world.clubs.filter(c => c.id !== s.club && playable(c) && (e.fired ? c.strength <= strength : c.strength > strength && c.strength <= 58 + k.reputation * 0.3))
     .sort((a, b) => (e.fired ? b.strength - a.strength : a.strength - b.strength)).slice(0, 3).map(c => c.id);
-  if (e.fired && !k.offers.length) k.offers = [...s.world.clubs].filter(c => c.id !== s.club && !c.lower).sort((a, b) => a.strength - b.strength).slice(0, 2).map(c => c.id);
+  if (e.fired && !k.offers.length) k.offers = [...s.world.clubs].filter(c => c.id !== s.club && playable(c)).sort((a, b) => a.strength - b.strength).slice(0, 2).map(c => c.id);
 }
 
 export function takeJob(s: Season, clubId: string) {

@@ -33,6 +33,11 @@ export const cupAfter = (s: Season) => home(s).rounds / 2;
 export const LT_ROUNDS = 36, NBA_ROUNDS = 82, CUP_GROUP_WEEKS = [3, 5, 7, 9, 11, 13], CUP_QF_WEEKS = [15, 16], CUP_FOUR_WEEKS = [22, 23];
 
 export const inEL = (c: Club) => !c.noEL;
+/**
+ * A club you can manage: it needs a main competition to be judged by. Clubs that only visit the
+ * EuroCup or Champions League, with no league of their own in the game, are opponents only.
+ */
+export const playable = (c: Club) => !c.lower && (inEL(c) || !!clubNation(c));
 export const inLKL = (c: Club) => !!c.lt && !c.lower;
 /** A member of the domestic league being played. */
 export const inLeague = (s: Season) => (c: Club) => (nation(s) === 'lt' ? inLKL(c) : clubNation(c) === nation(s));

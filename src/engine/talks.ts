@@ -341,6 +341,9 @@ function answer(s: Season, t: Talk) {
   else playerAnswer(s, t, p, rng);
 }
 
+/** Forgets talks about players who have retired or left the game. */
+export function prune(s: Season) { if (s.talks) s.talks = s.talks.filter(t => M.findPlayer(s, t.id)); }
+
 /** Delivers every answer that is due. Returns what was said, newest last. */
 export function resolve(s: Season, now = today(s)): string[] {
   const said: string[] = [];

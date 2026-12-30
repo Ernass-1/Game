@@ -21,7 +21,7 @@ import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, expecte
 import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
 import data from '../src/data/database.json';
 import { newSeason, upgradeSave, liveMatch, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
-import { inEL, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
+import { inEL, playable, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
 import { fixtures, gameDate, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
@@ -748,15 +748,12 @@ type Entry = Database['clubs'][number];
 const squadRating = (c: Entry) => { const best = c.players.map(p => M.overall(p)).sort((a, b) => b - a).slice(0, 10); return Math.round(best.reduce((t, v) => t + v, 0) / (best.length || 1)); };
 const ratingChip = (v: number) => `<span class="r r${v >= 75 ? 4 : v >= 68 ? 3 : v >= 60 ? 1 : 2}">${v}</span>`;
 function leagues(): [string, string, Entry[]][] {
-  const abroad = (c: Entry) => !!c.noEL && !clubNation(c) && !c.lower;
   return ([['el', db.competition, db.clubs.filter(inEL)],
-    ...Object.entries(NATIONS).map(([key, n]) => [key, n.league, db.clubs.filter(c => !c.lower && clubNation(c) === key)]),
-    ['ec', 'EuroCup, other countries', db.clubs.filter(c => abroad(c) && c.ec)],
-    ['cl', 'Champions League, other countries', db.clubs.filter(c => abroad(c) && c.cl)]] as [string, string, Entry[]][]).filter(([, , list]) => list.length);
+    ...Object.entries(NATIONS).map(([key, n]) => [key, n.league, db.clubs.filter(c => !c.lower && clubNation(c) === key)])] as [string, string, Entry[]][]).filter(([, , list]) => list.length);
 }
 function pickList() {
   const q = pickSearch.trim().toLowerCase();
-  const found = q ? db.clubs.filter(c => !c.lower && `${c.name} ${c.city}`.toLowerCase().includes(q)) : (leagues().find(l => l[0] === pickLeague) ?? leagues()[0])[2];
+  const found = q ? db.clubs.filter(c => playable(c) && `${c.name} ${c.city}`.toLowerCase().includes(q)) : (leagues().find(l => l[0] === pickLeague) ?? leagues()[0])[2];
   const list = found.map(c => [c, squadRating(c)] as const).sort((a, b) => b[1] - a[1]);
   return list.length ? list.map(([c, v]) => `<button class="ghost" data-club="${c.id}"${c.id === pickClub ? ' aria-pressed="true"' : ''}><span class="badge" style="background:${c.color}">${esc(c.short)}</span><span><b>${esc(c.name)}</b><small>${esc(c.city)}</small></span>${ratingChip(v)}</button>`).join('') : '<p>No club by that name.</p>';
 }
