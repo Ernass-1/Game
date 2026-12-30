@@ -1,3 +1,5 @@
+import { advanceDay, playToday, gameToday, today, DAY } from '../src/engine/days.ts';
+import { daysLeft } from '../src/engine/injuries.ts';
 import * as Slots from './slots.ts';
 import * as Sys from '../src/engine/system.ts';
 import * as Fac from '../src/engine/facilities.ts';
@@ -16,7 +18,7 @@ import { yourAwards } from '../src/engine/records.ts';
 import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, expectedMinutes, leader, EXPECTED } from '../src/engine/morale.ts';
 import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
 import data from '../src/data/database.json';
-import { newSeason, upgradeSave, liveMatch, playRound, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
+import { newSeason, upgradeSave, liveMatch, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
 import { inEL, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
 import { fixtures, gameDate, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
@@ -59,7 +61,7 @@ const current = (key: string, ids: string[]) => (ids.includes(sub[key]) ? sub[ke
 const seg = (key: string, opts: [string, string][]) => `<div class="seg" role="group">${opts.map(([id, label]) => `<button data-sub="${key}:${id}" aria-pressed="${current(key, opts.map(o => o[0])) === id}">${label}</button>`).join('')}</div>`;
 let more = false, posFilter = 'All';
 const pname = (p: Player) => `<button class="link" data-player="${p.id}">${esc(p.name)}</button> <small>${p.pos}</small>${hurt(p)}`;
-const hurt = (p: Player) => { const i = season?.career.injuries[p.id]; return i ? ` <small class="warn">${i.name.toLowerCase()}, ${i.rounds} rd${i.playHurt ? ', playing' : ''}</small>` : ''; };
+const hurt = (p: Player) => { const i = season?.career.injuries[p.id]; return i ? ` <small class="warn">${i.name.toLowerCase()}, ${daysLeft(i.until, today(season!))} d${i.playHurt ? ', playing' : ''}</small>` : ''; };
 const focusSelect = (id: string, value: string, first?: string) => `<select id="${id}">${first ? `<option value="">${first}</option>` : ''}${Object.keys(C.FOCUS).map(f => `<option value="${f}"${f === value ? ' selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}</select>`;
 let open: string | undefined, from = 'free', flash = '', offerRole: M.Role = 'rotation';
 let swap = { with: '', give: new Set<string>(), get: new Set<string>() };
@@ -192,14 +194,16 @@ function home(s: Season) {
   const g = myGame(s), row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1], e = s.economy;
   const top = last ? seg('home', [['now', 'Overview'], ['last', 'Last game']]) : '';
   if (last && current('home', ['now', 'last']) === 'last') return top + lastGame();
-  let html = `<div class="card"><small>${g ? `${dayName(gameDate(s, s.slot ?? 'el', g))} · ` : ''}${stageName(s)}</small>`;
+  let html = `<div class="card"><small>${dayName(today(s))} · ${stageName(s)}</small>`;
   if (e.fired) html += `<h3>The board has fired you</h3><p>Results fell too far below the goal: ${M.GOALS[e.goal].toLowerCase()}.</p><button data-act="offseason">Look for a new job</button>`;
   else if (finished(s)) html += [[s.world.competition, s.champion], [ltName(), s.lt?.champion], [cupName(), s.cup?.champion], ['EuroCup', s.ec?.champion], ['Champions League', s.cl?.champion]].filter(([, id]) => id).map(([n, id]) => `<div class="row"><span>${esc(n!)} champions</span><b>${tag(id!)}</b></div>`).join('') + `<button data-act="offseason">Go to the offseason</button>`;
   else {
-    html += g ? `<div class="match"><div>${badge(g.home)}<b>${esc(club(g.home).name)}</b></div><em>vs</em><div>${badge(g.away)}<b>${esc(club(g.away).name)}</b></div></div><div class="pair"><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Instant result</button></div>`
-      : `<h3>No game for you this round</h3><button data-act="play">Continue</button>`;
-    if (inRegular(s)) html += `<button class="ghost" data-act="sim5">Simulate 5 games</button>`;
-    else if (!g) html += `<button class="ghost" data-act="finish">Simulate to the end</button>`;
+    const ready = gameToday(s), when = g && gameDate(s, s.slot ?? 'el', g), wait = when ? Math.round((when - today(s)) / DAY) : 0;
+    html += g ? `<div class="match"><div>${badge(g.home)}<b>${esc(club(g.home).name)}</b></div><em>vs</em><div>${badge(g.away)}<b>${esc(club(g.away).name)}</b></div></div>` : '<h3>No game coming up</h3>';
+    html += ready ? `<div class="pair"><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Instant result</button></div>`
+      : (g ? `<p>Game ${wait === 1 ? 'tomorrow' : `in ${wait} days`}.</p>` : '') + (sim ? '<button data-act="stop">■ Stop</button>'
+        : `<div class="pair"><select id="span" aria-label="How far to go">${Object.entries(SPANS).map(([k, v]) => `<option value="${k}"${k === span ? ' selected' : ''}>${v[0]}</option>`).join('')}</select><button data-act="sim">Continue ▸</button></div>`)
+      + (simNote ? `<p class="warn" role="status">${esc(simNote)}</p>` : '');
   }
   html += `</div>` + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + pressCard(s) + complaints(s).slice(0, 2).map(p => `<div class="card"><h3>${pname(p)} wants to talk</h3><p>His mood is ${mood(morale(s, p.id)).toLowerCase()}: about ${Math.round(recentMinutes(s, p))} minutes a game, as a ${roleOf(s, p)} player he expects ${Math.round(expectedMinutes(s, p))}.</p>${talkButtons(s, p)}</div>`).join('') + bids(s) + friendlies(s);
   if (last) {
@@ -304,17 +308,32 @@ function team(s: Season) {
     + `<button class="ghost" data-act="auto">Reset to coach's pick</button>`;
 }
 
+const ROUND_NAMES: Record<string, string> = { playin: 'Play-in', playoffs: 'Quarterfinals', semis: 'Semifinals', final: 'Final', QF: 'Quarterfinals', SF: 'Semifinals', F: 'Final', R1: 'First round', R2: 'Second round' };
+/** The knockout games of a competition, one column for each round. */
+function bracket(games: Game[], names: Record<string, string> = {}) {
+  const columns = new Map<string, Map<string, Game[]>>();
+  for (const g of games) {
+    const round = g.series?.match(/^(R\d|QF|SF|F)/)?.[1] ?? g.stage;
+    const ties = columns.get(round) ?? columns.set(round, new Map()).get(round)!, id = g.series ?? `${g.home}-${g.away}`;
+    (ties.get(id) ?? ties.set(id, []).get(id)!).push(g);
+  }
+  if (!columns.size) return '';
+  return `<div class="bracket">` + [...columns].map(([round, ties]) => `<div><h3>${names[round] ?? ROUND_NAMES[round] ?? round}</h3>` + [...ties.values()].map(list => {
+    const [a, b] = [list[0].home, list[0].away], played = list.filter(g => g.hs !== undefined);
+    const wins = (id: string) => played.filter(g => (g.hs! > g.as! ? g.home : g.away) === id).length;
+    const row = (id: string) => `<div class="${id === s_club() ? 'me' : ''}"><span>${tag(id)}</span><b>${played.length ? wins(id) : ''}</b></div>`;
+    const scores = played.map(g => (g.home === a ? `${g.hs}–${g.as}` : `${g.as}–${g.hs}`)).join(', ');
+    return `<div class="tie">${row(a)}${row(b)}${scores ? `<small>${scores}</small>` : ''}</div>`;
+  }).join('') + `</div>`).join('') + `</div>`;
+}
+const s_club = () => season!.club;
+
 function euro(s: Season) {
   const groups = euroGroups(s), mine = (id: string) => (id === s.club ? 'me' : '');
   // Your group first.
   groups.sort((a, b) => Number(b.rows.some(r => r.id === s.club)) - Number(a.rows.some(r => r.id === s.club)));
   const ties = s.ec!.games.filter(g => g.stage !== 'regular');
-  const series = [...new Set(ties.map(g => g.series!))].reverse();
-  const knockout = series.length ? '<h2>Knockout</h2>' + scroll(series.map(key => {
-    const games = ties.filter(g => g.series === key), [a, b] = [games[0].home, games[0].away];
-    const wins = (id: string) => games.filter(g => g.hs !== undefined && (g.hs > g.as! ? g.home : g.away) === id).length;
-    return `<tr class="${mine(a) || mine(b)}"><th>${esc(club(a).short)} – ${esc(club(b).short)} <small>${EC_STAGES[games[0].stage as keyof typeof EC_STAGES]}</small></th><td>${wins(a)}-${wins(b)}</td></tr>`;
-  }).join('')) : '';
+  const knockout = ties.length ? '<h2>Knockout</h2>' + bracket(ties, { playoffs: 'Quarterfinals' }) : '';
   return knockout + groups.map(g => `<h2>EuroCup group ${g.name}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + g.rows.map((r, i) =>
     `<tr class="${i < 4 ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
 }
@@ -323,12 +342,7 @@ function champions(s: Season) {
   const mine = (id: string) => (id === s.club ? 'me' : '');
   const groups = championsGroups(s).sort((a, b) => Number(b.rows.some(r => r.id === s.club)) - Number(a.rows.some(r => r.id === s.club)));
   const ties = s.cl!.games.filter(g => g.stage !== 'regular' && !/^R16/.test(g.series!));
-  const series = [...new Set(ties.map(g => g.series!))].reverse();
-  const knockout = series.length ? '<h2>Knockout</h2>' + scroll(series.map(key => {
-    const games = ties.filter(g => g.series === key), [a, b] = [games[0].home, games[0].away];
-    const wins = (id: string) => games.filter(g => g.hs !== undefined && (g.hs > g.as! ? g.home : g.away) === id).length;
-    return `<tr class="${mine(a) || mine(b)}"><th>${esc(club(a).short)} – ${esc(club(b).short)} <small>${CL_NAMES[games[0].stage as 'playin']}</small></th><td>${wins(a)}-${wins(b)}</td></tr>`;
-  }).join('')) : '';
+  const knockout = ties.length ? '<h2>Knockout</h2>' + bracket(ties, CL_NAMES) : '';
   return knockout + groups.map(g => `<h2>Champions League ${g.title}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + g.rows.map((r, i) =>
     `<tr class="${i < g.through ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
 }
@@ -336,22 +350,18 @@ function champions(s: Season) {
 function nbaTable(s: Season) {
   const mine = (id: string) => (id === s.club ? 'me' : '');
   const playoffs = s.lt!.games.filter(g => g.stage !== 'regular');
-  const series = [...new Set(playoffs.map(g => g.series!))].reverse();
-  const bracket = series.length ? '<h2>Playoffs</h2>' + scroll(series.map(key => {
-    const games = playoffs.filter(g => g.series === key), [a, b] = [games[0].home, games[0].away];
-    const wins = (id: string) => games.filter(g => g.hs !== undefined && (g.hs > g.as! ? g.home : g.away) === id).length;
-    return `<tr class="${mine(a) || mine(b)}"><th>${esc(club(a).short)} – ${esc(club(b).short)}</th><td>${wins(a)}-${wins(b)}</td></tr>`;
-  }).join('')) : '';
+  const rounds = playoffs.length ? '<h2>Playoffs</h2>' + bracket(playoffs, { playoffs: 'First round', semis: 'Conference finals', final: 'NBA Finals' }) : '';
   // Your conference first.
   const own = s.world.clubs.find(c => c.id === s.club)!.conf!;
-  return bracket + [own, own === 'E' ? 'W' as const : 'E' as const].map(c => `<h2>${c === 'E' ? 'Eastern' : 'Western'} Conference</h2><p>Places 1–6 go to the playoffs, 7–10 to the play-in.</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + conference(s, c).map((r, i) =>
+  return rounds + [own, own === 'E' ? 'W' as const : 'E' as const].map(c => `<h2>${c === 'E' ? 'Eastern' : 'Western'} Conference</h2><p>Places 1–6 go to the playoffs, 7–10 to the play-in.</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + conference(s, c).map((r, i) =>
     `<tr class="${i < 6 ? 'po' : i < 10 ? 'pi' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
 }
 
 function table(s: Season) {
   const league = (title: string, note: string, rows: ReturnType<typeof standings>, po: number, pi: number) => `<h2>${esc(title)}</h2><p>${note}</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + rows.map((r, i) =>
     `<tr class="${i < po ? 'po' : i < pi ? 'pi' : ''}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
-  const el = league(s.lt ? s.world.competition : 'Standings', 'Places 1–6 go to the playoffs, 7–10 to the play-in.', standings(s), 6, 10);
+  const knockouts = s.games.filter(g => g.stage !== 'regular');
+  const el = (knockouts.length ? '<h2>Playoffs</h2>' + bracket(knockouts, { semis: 'Final Four', final: 'Final' }) : '') + league(s.lt ? s.world.competition : 'Standings', 'Places 1–6 go to the playoffs, 7–10 to the play-in.', standings(s), 6, 10);
   if (!s.lt) return el;
   if (s.nation === 'nba') return nbaTable(s);
   const order: [string, string][] = primary(s) === 'lt' ? [['lt', country(s).label], ['el', 'Continental'], ['cup', 'Cup']] : [['el', 'Continental'], ['lt', country(s).label], ['cup', 'Cup']];
@@ -365,12 +375,11 @@ function table(s: Season) {
     else order.push(['ec', 'EuroCup']);
   }
   const view = current('table', order.map(o => o[0]));
-  const body = view === 'el' ? el : view === 'ec' ? euro(s) : view === 'cl' ? champions(s) : view === 'lt' ? league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
-    : `<h2>${cupName()}</h2>` + (s.cup!.games.length ? '' : `<p>The best eight after round ${cupAfter(s)} of the league play for the cup.</p>`) + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
+  const body = view === 'el' ? el : view === 'ec' ? euro(s) : view === 'cl' ? champions(s) : view === 'lt' ? (s.lt.games.some(g => g.stage !== 'regular') ? '<h2>Playoffs</h2>' + bracket(s.lt.games.filter(g => g.stage !== 'regular')) : '') + league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
+    : `<h2>${cupName()}</h2>` + bracket(s.cup!.games.filter(g => g.series !== 'Group')) + (s.cup!.games.length ? '' : `<p>The best eight after round ${cupAfter(s)} of the league play for the cup.</p>`) + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
   return seg('table', order) + body;
 }
 
-const DAY = 86_400_000;
 const dayName = (t: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
 const monthOf = (t: number) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth();
 let calMonth: number | undefined;
@@ -389,9 +398,10 @@ function games(s: Season) {
   const result = (f: Fixture) => { const g = f.game; if (g.hs === undefined) return ''; const won = home(f) === (g.hs > g.as!); return `<b class="${won ? 'won' : 'lost'}">${won ? 'W' : 'L'}</b> ${home(f) ? `${g.hs}-${g.as}` : `${g.as}-${g.hs}`}`; };
   let cells = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<span class="dow">${d}</span>`).join('') + '<span></span>'.repeat(blank);
   for (let d = 1; d <= length; d++) {
+    const now = Date.UTC(Math.floor(month / 12), month % 12, d) === today(s) ? ' today' : '';
     const date = start + (d - 1) * DAY, f = all.find(x => x.date === date);
-    cells += f ? `<div class="day game ${f.slot}${f === next ? ' next' : ''}" title="${esc(`${compName(s, f)}: ${home(f) ? 'home to' : 'away at'} ${club(foe(f)).name}`)}"><small>${d}</small><strong>${home(f) ? 'vs' : '@'} ${esc(club(foe(f)).short)}</strong><span>${result(f).replace(/ (\d+-\d+)/, ' <em>$1</em>')}</span></div>`
-      : `<div class="day"><small>${d}</small></div>`;
+    cells += f ? `<div class="day game ${f.slot}${f === next ? ' next' : ''}${now}" title="${esc(`${compName(s, f)}: ${home(f) ? 'home to' : 'away at'} ${club(foe(f)).name}`)}"><small>${d}</small><strong>${home(f) ? 'vs' : '@'} ${esc(club(foe(f)).short)}</strong><span>${result(f).replace(/ (\d+-\d+)/, ' <em>$1</em>')}</span></div>`
+      : `<div class="day${now}"><small>${d}</small></div>`;
   }
   const mine = all.filter(f => monthOf(f.date) === month);
   const list = mine.length ? scroll(mine.map(f => `<tr class="${f === next ? 'me' : ''}"><th>${dayName(f.date)} <small>${esc(compName(s, f))}</small><br>${home(f) ? 'vs' : '@'} ${tag(foe(f))}</th><td>${result(f) || (home(f) ? 'Home' : 'Away')}</td></tr>`).join('')) : '<p>No games this month.</p>';
@@ -466,7 +476,7 @@ function player(s: Season, p: Player) {
     + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : '');
   let html = '';
   const inj = s.career.injuries[p.id];
-  if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${inj.rounds} round(s).`
+  if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${daysLeft(inj.until, today(s))} days.`
     + (own && inj.knock ? `<button class="ghost" data-act="hurt">${inj.playHurt ? 'Rest him' : 'Play him hurt'}</button><small>He plays below his level and risks a worse injury.</small>` : '') + `</div>`;
   if (own) html += `<label>Individual training${focusSelect('plan', s.career.plans[p.id] ?? '', 'Follow team focus')}</label>`;
   if (flash) html += `<p class="card" role="status">${esc(flash)}</p>`;
@@ -623,6 +633,27 @@ async function loadFrom(n: number) {
   render(); scrollTo(0, 0);
 }
 
+/** Days pass one at a time until the chosen span is over, something happens or you stop it. */
+const SPANS: Record<string, [string, number]> = { game: ['Until next game', 400], week: ['One week', 7], day: ['One day', 1] };
+let sim: { timer: number; left: number } | undefined, span = 'game', simNote = '';
+function stopSim() { if (sim) clearTimeout(sim.timer); sim = undefined; }
+function startSim() {
+  if (!season) return;
+  stopSim(); simNote = ''; flash = '';
+  if (season.lineup.starters.length !== 5) { tab = 'team'; render(); return; }
+  sim = { timer: 0, left: SPANS[span][1] };
+  tick();
+}
+function tick() {
+  if (!season || !sim || screen !== 'game') return stopSim();
+  const why = advanceDay(season);
+  sim.left--;
+  save();
+  if (why || sim.left <= 0) { simNote = why ?? ''; sim = undefined; if (why) { tab = 'home'; sub.home = 'now'; open = undefined; } }
+  else sim.timer = window.setTimeout(tick, 450);
+  render();
+}
+
 function render() {
   app.classList.remove('shell');
   if (screen === 'game' && season?.live && coach) {
@@ -643,10 +674,11 @@ function render() {
   const main = ['home', 'team', 'market', 'games'];
   const p = open ? M.findPlayer(season, open) : undefined, mine = club(season.club), g = season.stage === 'offseason' || finished(season) || season.economy.fired ? undefined : myGame(season);
   const item = (k: string, cls = '') => `<button class="${cls}" data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${labels[k]}</button>`;
-  // The header button moves the season on, or takes you to the match waiting on the home screen.
-  const onward = season.stage === 'offseason' || finished(season) || season.economy.fired || (tab === 'home' && !p) ? ''
-    : g ? '<button data-tab="home">Match ▸</button>' : '<button data-act="play">Continue ▸</button>';
-  const date = g ? `${dayName(gameDate(season, season.slot ?? 'el', g))} · next: ${club(g.home === season.club ? g.away : g.home).short}` : stageName(season);
+  // The header button moves the days on, or takes you to the match waiting on the home screen.
+  const onward = season.stage === 'offseason' || finished(season) || season.economy.fired ? ''
+    : sim ? '<button data-act="stop">■ Stop</button>'
+    : tab === 'home' && !p ? '' : gameToday(season) ? '<button data-tab="home">Match ▸</button>' : '<button data-act="sim">Continue ▸</button>';
+  const date = g ? `${dayName(today(season))} · ${gameToday(season) ? 'today' : 'next'}: ${club(g.home === season.club ? g.away : g.home).short}` : stageName(season);
   app.classList.add('shell');
   app.innerHTML = `<header class="top" style="--club:${mine.color}">${badge(mine.id)}<div><b>${esc(mine.name)}</b><small>${esc(date)}</small></div>${onward}</header>`
     + `<nav>${Object.keys(labels).map(k => item(k, main.includes(k) ? '' : 'more')).join('')}<button class="phone" data-more="1"${!main.includes(tab) ? ' aria-current="page"' : ''} aria-expanded="${more}">More</button><button class="more" data-act="save">Save game</button><button class="more" data-act="menu">Main menu</button></nav>`
@@ -659,6 +691,10 @@ let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
+  // Any button stops the days passing.
+  const wasSimming = !!sim; stopSim();
+  if (act === 'stop') { render(); return; }
+  if (act === 'sim') { if (!wasSimming) startSim(); return; }
   if (b.dataset.more) { more = !more; render(); return; }
   const { save: saveSlot, load: loadSlot, erase } = b.dataset;
   // Anything that would throw progress or a save away takes a second tap.
@@ -704,7 +740,7 @@ app.addEventListener('click', e => {
     else if (talk) command({ t: 'timeout', talk: talk as Talk }, 'No timeout available now.');
     else if (act === 'sub') { if (draft) command({ t: 'five', ids: [...draft] }, 'Pick exactly five players.'); if (!liveNote) draft = undefined; }
     else if (act === 'assist') { command({ t: 'auto' }, ''); draft = undefined; }
-    else if (act === 'confirm') { last = playRound(season, coach.match.result()) ?? last; coach = undefined; tab = 'home'; sub.home = 'last'; scrollTo(0, 0); }
+    else if (act === 'confirm') { last = playToday(season, coach.match.result()) ?? last; coach = undefined; tab = 'home'; sub.home = 'last'; scrollTo(0, 0); }
     save(); render(); return;
   }
   if (act === 'names' || act === 'closeNames') { naming = act === 'names'; nameNote = []; render(); scrollTo(0, 0); return; }
@@ -743,17 +779,9 @@ app.addEventListener('click', e => {
   else if (act === 'loanIn' && open) flash = D.loanIn(season, open).text;
   else if (act === 'friendly') flash = D.friendly(season, (document.getElementById('opponent') as HTMLSelectElement).value).text;
   else if (act === 'scout' && open) flash = M.toggleScout(season, open).text;
-  else if (act === 'play' || act === 'sim5' || act === 'finish') {
+  else if (act === 'play') {
     if (season.lineup.starters.length !== 5) { tab = 'team'; }
-    else {
-      const rounds = act === 'play' ? 1 : act === 'sim5' ? 5 : 99;
-      flash = ''; sub.home = 'now'; tab = 'home'; open = undefined;
-      for (let i = 0; i < rounds && !finished(season); i++) {
-        const waiting = season.economy.bids?.length ?? 0;
-        last = playRound(season) ?? last;
-        if (act === 'sim5' && (!inRegular(season) || (season.economy.bids?.length ?? 0) > waiting)) break;
-      }
-    }
+    else { flash = ''; simNote = ''; sub.home = 'now'; tab = 'home'; open = undefined; last = playToday(season) ?? last; }
   }
   confirmQuit = false; save(); render(); if (to || pick) scrollTo(0, 0);
 });
@@ -794,6 +822,7 @@ app.addEventListener('change', e => {
     save(); render(); return;
   }
   const { tactic, start, min } = el.dataset;
+  if (el.id === 'span') { span = el.value; return; }
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && open) { if (el.value) season.career.plans[open] = el.value as C.Focus; else delete season.career.plans[open]; save(); return; }
   if (el.id === 'academy') { A.setLevel(season, Number(el.value)); save(); render(); return; }

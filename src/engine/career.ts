@@ -1,3 +1,4 @@
+import { heal, DAY } from './injuries.ts';
 import { facility, type Facility } from './facilities.ts';
 import { qualify } from './qualify.ts';
 import { isNBA, luxuryTax } from './cap.ts';
@@ -8,7 +9,7 @@ import { returnLoans, nbaExits, makeBid } from './deals.ts';
 import namePools from '../data/names.json' with { type: 'json' };
 import { Rng } from './rng.ts';
 import { defaultLineup, type Lineup } from './match.ts';
-import { makeSchedule, standings, finished, type Season, type Stage, type Slot } from './season.ts';
+import { makeSchedule, standings, finished, openSeason, type Season, type Stage, type Slot } from './season.ts';
 import { startEuroCup } from './eurocup.ts';
 import { inEL, primary, clubNation, nationFor, nation, home, startDomestic, ltStandings, allStats } from './domestic.ts';
 import * as M from './market.ts';
@@ -24,7 +25,7 @@ export const FOCUS: Record<Focus, Attribute[]> = {
   balanced: [], shooting: ['midRange','threePoint','freeThrow','layup'], playmaking: ['passing','handling','vision','offIQ'],
   defense: ['perimeterD','interiorD','steal','block','defIQ'], rebounding: ['offReb','defReb','strength'], physical: ['speed','strength','jumping','stamina'],
 };
-export interface Injury { rounds: number; name: string; knock: boolean; playHurt?: boolean }
+export interface Injury { until: number /* the day he is fit again */; name: string; knock: boolean; playHurt?: boolean }
 export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string; defender?: string; five?: string[] }
 export interface Career {
   /** Levels of the buildings you have paid for. */ facilities?: Partial<Record<Facility, number>>;
@@ -80,17 +81,15 @@ export function matchSquad(s: Season, club: Club): { club: Club; lineup?: Lineup
   return { club: view, lineup: { starters, minutes } };
 }
 
-const INJURIES: [number, number, number, string][] = [ // weight, min rounds, max rounds, name
-  [45, 1, 1, 'Knock'], [35, 2, 4, 'Muscle strain'], [15, 5, 10, 'Sprained knee'], [5, 20, 38, 'Torn ligament'],
+const INJURIES: [number, number, number, string][] = [ // weight, fewest days, most days, name
+  [45, 2, 6, 'Knock'], [35, 9, 24, 'Muscle strain'], [15, 28, 55, 'Sprained knee'], [5, 150, 260, 'Torn ligament'],
 ];
 
-export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
+export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el', now = 0) {
   const played = injuriesAfterRound.played.splice(0), inj = s.career.injuries;
   const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round + (s.lt ? (s.week! * 131 + ['el','lt','cup','ec','cl'].indexOf(slot) * 17) : 0)) >>> 0);
-  // Injuries heal by the week, not by the game. Once the main competition ends, the domestic one takes over.
   const main = slot === primary(s) || (slot === 'lt' && primary(s) === 'el' && s.stage === 'done');
   const hurtBefore = new Set(Object.keys(inj).filter(id => inj[id].playHurt));
-  if (main) for (const [id, i] of Object.entries(inj)) if (--i.rounds <= 0 && !hurtBefore.has(id)) delete inj[id];
   for (const { id, minutes } of played) {
     const p = M.findPlayer(s, id);
     if (!p || (inj[id] && !hurtBefore.has(id))) continue;
@@ -98,11 +97,13 @@ export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el') {
       * (M.clubOf(s, id)?.id === s.club ? (1 - edge(s, 'physio')) * (1 - facility(s, 'medical') * 0.12) : 1);
     if (rng.chance(risk)) {
       const [, lo, hi, name] = rng.weighted(INJURIES, x => (hurtBefore.has(id) && x[0] === 45 ? 0 : x[0]));
-      const faster = M.clubOf(s, id)?.id === s.club && staff(s).physio.rating >= 75 && lo >= 2 ? 1 : 0;
-      inj[id] = { rounds: rng.int(lo, hi) - faster, name, knock: name === 'Knock' };
-      if (M.clubOf(s, id)?.id === s.club) s.economy.news.unshift(`${p.name} is injured: ${name.toLowerCase()}, ${inj[id].rounds} round(s)`);
-    } else if (hurtBefore.has(id) && inj[id].rounds <= 0) delete inj[id];
+      const faster = M.clubOf(s, id)?.id === s.club && staff(s).physio.rating >= 75 && lo >= 9 ? 0.85 : 1;
+      const days = Math.round(rng.int(lo, hi) * faster);
+      inj[id] = { until: now + days * DAY, name, knock: name === 'Knock' };
+      if (M.clubOf(s, id)?.id === s.club) s.economy.news.unshift(`${p.name} is injured: ${name.toLowerCase()}, ${days} days`);
+    }
   }
+  heal(s, now);
   s.economy.news.length = Math.min(s.economy.news.length, 15);
   if (main && stage === 'regular' && !s.career.developedHalf && (s.round === 20 || s.stage !== 'regular')) { develop(s, 0.4, rng); s.career.developedHalf = true; }
 }
@@ -321,5 +322,6 @@ export function startNextSeason(s: Season, db?: Database): boolean {
   e.goal = M.boardGoal(s);
   e.confidence = Math.max(45, Math.min(80, e.confidence));
   e.news = [`The ${k.year}-${(k.year + 1) % 100} season is about to start.`];
+  openSeason(s);
   return true;
 }

@@ -40,7 +40,8 @@ test('the summer brings a two-round draft', () => {
   while (D.onClock(s)) assert.ok(D.draftPick(s).ok);
   assert.equal(s.draft!.picks.length, 60);
   assert.equal(s.draft!.picks.filter(p => p.club === 'nden').length, 2);
-  C.startNextSeason(s, db);
+  s.economy.fired = false; // the draft is tested here, not the board's patience
+  assert.ok(C.startNextSeason(s, db));
   assert.equal(s.draft, undefined);
   for (const c of s.world.clubs.filter(c => c.nat === 'nba')) assert.ok(c.players.length <= M.MAX_ROSTER, c.id);
 });

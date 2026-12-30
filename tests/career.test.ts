@@ -33,7 +33,7 @@ test('a 15-season career stays playable and balanced', () => {
 
 test('injured players sit out without changing the saved lineup', () => {
   const s = newSeason(d, 'zal', 3), id = s.lineup.starters[0], before = structuredClone(s.lineup);
-  s.career.injuries[id] = { rounds: 3, name: 'Muscle strain', knock: false };
+  s.career.injuries[id] = { until: Date.UTC(2030, 0, 1), name: 'Muscle strain', knock: false };
   const me = playRound(s)!.teams.find(t => t.clubId === 'zal')!;
   assert.equal(me.lines.find(l => l.id === id), undefined);
   assert.deepEqual(s.lineup, before);

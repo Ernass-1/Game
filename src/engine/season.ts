@@ -1,3 +1,4 @@
+import { gameDate } from './calendar.ts';
 import { learn, type Knows } from './system.ts';
 import { edge } from './staff.ts';
 import type { Plan } from './match.ts';
@@ -30,7 +31,7 @@ export interface Season {
   /** The EuroCup, when enough of its clubs are in the game. */ ec?: League; /** The Champions League. */ cl?: League;
   /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */
-  roles?: Record<string, Role>; /** How well your team knows each tactical choice. */ system?: Knows; /** Matchups and late-game orders set before a game. */ plan?: Plan;
+  roles?: Record<string, Role>; /** The date the manager has reached. */ today?: number; /** How well your team knows each tactical choice. */ system?: Knows; /** Matchups and late-game orders set before a game. */ plan?: Plan;
   live?: { v?: number /* 4: plans and computer styles, 5: learned systems */; at: number; actions: { at: number; cmd: Command }[] };
 }
 export interface Row { id: string; w: number; l: number; pf: number; pa: number }
@@ -66,11 +67,25 @@ export function newSeason(db: Database, club: string, seed: number): Season {
   startChampions(s);
   s.economy = startEconomy(s);
   s.career = startCareer(s);
+  openSeason(s);
   return s;
+}
+
+/** A week of preseason before the first matchday. */
+export function openSeason(s: Season) {
+  delete s.today;
+  const g = pending(s)[0];
+  if (g) s.today = gameDate(s, s.slot ?? 'el', g) - 7 * 86_400_000;
 }
 
 /** Brings a season saved by an earlier prototype up to date without losing progress. */
 export function upgradeSave(db: Database, old: any): Season {
+  // Injuries used to be counted in matchdays.
+  for (const i of Object.values<any>(old.career?.injuries ?? {})) if (i.until === undefined) {
+    const g = pending(old)[0];
+    i.until = (g ? gameDate(old, old.slot ?? 'el', g) : Date.UTC(old.career.year + 1, 5, 1)) + i.rounds * 4 * 86_400_000;
+    delete i.rounds;
+  }
   if (old.version === 3) return old as Season;
   const s = old as Season;
   if (old.version === 1) { s.world = structuredClone(db); s.world.clubs = s.world.clubs.filter(inEL); s.economy = startEconomy(s); }
@@ -204,6 +219,7 @@ export function liveMatch(s: Season): { match: Match; side: 0|1; game: Game } | 
 function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
   let mine: MatchResult | undefined;
   const slot = s.slot ?? 'el', played = pending(s), stage = slot === 'lt' ? s.lt!.stage as Stage : slot === 'ec' ? s.ec!.stage as Stage : slot === 'cl' ? s.cl!.stage as Stage : slot === 'cup' ? 'regular' : s.stage;
+  const date = gameDate(s, slot, played[0]);
   const stats = slot === 'el' ? s.stats : slot === 'ec' ? s.ec!.stats : slot === 'cl' ? s.cl!.stats : s.lt!.stats;
   for (const g of played) {
     const isHome = g.home === s.club, isAway = g.away === s.club;
@@ -225,9 +241,16 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
   if (slot === 'el') progress(s); else if (slot === 'ec') progressEuroCup(s); else if (slot === 'cl') progressChampions(s); else progressDomestic(s, slot);
   if (slot === primary(s)) afterRound(s, stage, played);
   else afterSecondary(s, slot, played);
-  injuriesAfterRound(s, stage, slot);
+  injuriesAfterRound(s, stage, slot, date);
+  s.today = Math.max(s.today ?? date, date);
   nextSlot(s);
   return mine;
+}
+
+/** Plays the current matchday only. */
+export function playNext(s: Season, coached?: MatchResult): MatchResult | undefined {
+  if (finished(s) || s.stage === 'offseason' || s.economy.fired) return;
+  return playSlot(s, coached);
 }
 
 /** Whether the current matchday needs the user. Other competitions are played in the background. */
