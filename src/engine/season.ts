@@ -31,7 +31,7 @@ export interface Season {
   /** The EuroCup, when enough of its clubs are in the game. */ ec?: League; /** The Champions League. */ cl?: League;
   /** Whose league and cup are played (the fields above keep their old names). */ nation?: Nation;
   /** A match being coached: replaying these commands from the same seed restores it exactly. */
-  roles?: Record<string, Role>; /** The date the manager has reached. */ today?: number; /** How well your team knows each tactical choice. */ system?: Knows; /** Matchups and late-game orders set before a game. */ plan?: Plan;
+  roles?: Record<string, Role>; /** The date the manager has reached. */ talks?: import('./talks.ts').Talk[]; today?: number; /** How well your team knows each tactical choice. */ system?: Knows; /** Matchups and late-game orders set before a game. */ plan?: Plan;
   live?: { v?: number /* 4: plans and computer styles, 5: learned systems */; at: number; actions: { at: number; cmd: Command }[] };
 }
 export interface Row { id: string; w: number; l: number; pf: number; pa: number }

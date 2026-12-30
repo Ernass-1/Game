@@ -1,3 +1,4 @@
+import { endTalks } from './talks.ts';
 import { heal, DAY } from './injuries.ts';
 import { facility, type Facility } from './facilities.ts';
 import { qualify } from './qualify.ts';
@@ -260,6 +261,7 @@ export function takeJob(s: Season, clubId: string) {
   // The old club looks after its own expiring contracts.
   for (const p of M.roster(s)) if (s.economy.contracts[p.id].years <= 0) s.economy.contracts[p.id] = { salary: M.value(p), years: 1 };
   s.club = clubId;
+  delete s.talks;
   runDraft(s);
   delete s.system;
   const e = s.economy, wages = M.payroll(s);
@@ -286,6 +288,7 @@ export function startNextSeason(s: Season, db?: Database): boolean {
   if (s.stage !== 'offseason' || s.economy.fired) return false;
   const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
   if (db) joinLeague(s, db);
+  endTalks(s);
   runDraft(s, true);
   delete s.draft;
   for (const p of [...M.roster(s)]) if (e.contracts[p.id].years <= 0) M.move(s, p.id, undefined);

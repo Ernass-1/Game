@@ -40,7 +40,8 @@ export function loanOut(s: Season, id: string): M.Reply {
   return { ok: true, text: `${p.name} joins ${to.name} on loan until the end of the season.` };
 }
 
-export function loanIn(s: Season, id: string): M.Reply {
+/** `share` is the part of his wages you pay; the lender prefers you pay it all. */
+export function loanIn(s: Season, id: string, share = 1): M.Reply {
   const p = M.findPlayer(s, id), from = M.clubOf(s, id), c = s.economy.contracts[id];
   if (isNBA(s)) return no('NBA clubs do not take players on loan.');
   if (!p || !from || from.id === s.club) return no('You can only borrow players from other clubs.');
@@ -50,8 +51,10 @@ export function loanIn(s: Season, id: string): M.Reply {
   if (byAbility(from.players).findIndex(x => x.id === id) < 8) return no(`${from.name} need him in their rotation.`);
   if (from.players.length <= M.MIN_ROSTER) return no(`${from.name} cannot spare anyone.`);
   if (M.roster(s).length >= M.MAX_ROSTER) return no('Your roster is full.');
-  if (M.payroll(s) + c.salary > s.economy.salaryBudget) return no(`There is no room for his ${M.money(c.salary)} salary.`);
-  M.move(s, id, s.club, { ...c, loan: { from: from.id } });
+  const wage = round10(c.salary * share);
+  if (M.payroll(s) + wage > s.economy.salaryBudget) return no(`There is no room for his ${M.money(wage)} salary.`);
+  if (share < 1 && byAbility(from.players).findIndex(x => x.id === id) < 10) return no(`${from.name} will only lend him if you pay all his wages.`);
+  M.move(s, id, s.club, { ...c, salary: wage, loan: { from: from.id, ...(wage !== c.salary && { salary: c.salary }) } });
   return { ok: true, text: `${p.name} joins you on loan until the end of the season.` };
 }
 
@@ -61,7 +64,7 @@ export function returnLoans(s: Season) {
     const c = s.economy.contracts[p.id];
     if (!c.loan) continue;
     const { loan, ...contract } = c;
-    M.move(s, p.id, loan.from, contract);
+    M.move(s, p.id, loan.from, { ...contract, salary: loan.salary ?? contract.salary });
   }
 }
 
@@ -78,7 +81,7 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
     e.news.unshift(`${s.world.clubs.find(c => c.id === offer.club)!.name} want to trade for ${M.findPlayer(s, offer.player)!.name}`);
     return;
   }
-  const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id)).slice(0, 8);
+  const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id) && !s.talks?.some(t => t.id === p.id && t.stage !== 'closed')).slice(0, 8);
   if (!players.length) return;
   const p = rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
   const buyers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && c.strength >= me.strength - 5 && c.players.length < M.MAX_ROSTER

@@ -11,7 +11,7 @@ import { academyCost } from './academy.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
 
 // All money is in thousands of euros.
-export interface Contract { salary: number; years: number; bonus?: number; nba?: boolean; loan?: { from: string }; role?: Role }
+export interface Contract { salary: number; years: number; bonus?: number; nba?: boolean; loan?: { from: string; salary?: number }; role?: Role }
 export interface Entry { round: string; text: string; amount: number }
 export interface Economy {
   contracts: Record<string, Contract>; cash: number; salaryBudget: number;
@@ -137,7 +137,7 @@ function aiMoves(s: Season) {
     if (c.id === s.club || !rng.chance(c.players.length < 12 ? 0.8 : 0.04)) continue;
     const worst = c.players.filter(p => !s.economy.contracts[p.id].loan).sort((a, b) => overall(a) - overall(b))[0];
     const cap = payroll(s, c.id) * 0.12;
-    const target = s.world.freeAgents.filter(p => value(p) <= cap && (c.players.length < 12 || overall(p) > overall(worst) + 3) && !s.economy.scouting.includes(p.id))
+    const target = s.world.freeAgents.filter(p => value(p) <= cap && (c.players.length < 12 || overall(p) > overall(worst) + 3) && !s.economy.scouting.includes(p.id) && !s.talks?.some(x => x.id === p.id))
       .sort((a, b) => overall(b) - overall(a))[0];
     if (!target) continue;
     if (c.players.length >= 12) move(s, worst.id, undefined);
@@ -191,8 +191,13 @@ export function asking(s: Season, p: Player, role: Role): number {
 
 /** The fee that buys a player out of his contract. */
 export const buyout = (s: Season, id: string) => { const c = s.economy.contracts[id]; return c ? round10(c.salary * (0.5 + 0.35 * c.years)) : 0; };
-/** Cost of releasing one of your own players now. */
-export const releaseCost = (s: Season, id: string) => s.stage === 'offseason' && s.economy.contracts[id].years <= 0 ? 0 : round10(s.economy.contracts[id].salary * 0.5 * (s.stage === 'regular' ? (ROUNDS - s.round + 1) / ROUNDS : s.stage === 'offseason' ? 1 : 0));
+/** Cost of releasing one of your own players now: the rest of this season, and part of any years after it. */
+export function releaseCost(s: Season, id: string) {
+  const c = s.economy.contracts[id];
+  if (s.stage === 'offseason' && c.years <= 0) return 0;
+  const left = s.stage === 'regular' ? (ROUNDS - s.round + 1) / ROUNDS : s.stage === 'offseason' ? 1 : 0;
+  return round10(c.salary * (0.5 * left + 0.2 * Math.max(0, c.years - 1)));
+}
 
 export interface Reply { ok: boolean; text: string }
 const no = (text: string): Reply => ({ ok: false, text });
@@ -200,7 +205,7 @@ const no = (text: string): Reply => ({ ok: false, text });
 export function offer(s: Season, id: string, salary: number, years: number, role: Role, extra: { bonus?: number; nba?: boolean } = {}): Reply {
   const p = findPlayer(s, id);
   if (!p) return no('Player not found.');
-  if (!Number.isFinite(salary) || salary <= 0 || ![1,2,3].includes(years)) return no('Enter a salary and contract length.');
+  if (!Number.isFinite(salary) || salary <= 0 || ![1,2,3,4,5].includes(years)) return no('Enter a salary and contract length.');
   const from = clubOf(s, id), own = from?.id === s.club, e = s.economy;
   const fee = from && !own ? buyout(s, id) : 0;
   const bonus = Math.round(extra.bonus ?? 0), nba = !!extra.nba;
@@ -213,25 +218,41 @@ export function offer(s: Season, id: string, salary: number, years: number, role
     if (from && from.players.length <= MIN_ROSTER) return no(`${from.name} cannot sell: their squad is too small.`);
     if (fee > e.cash) return no(`You cannot afford the ${money(fee)} buyout.`);
   }
-  const counted = own && e.contracts[id].years > 0 ? e.contracts[id].salary : 0;
-  const after = payroll(s) + salary - counted;
-  // In the NBA you may go over the cap to keep your own players, but new ones have to fit the rules.
+  const wages = wageProblem(s, id, salary);
+  if (wages) return no(wages);
   const nbaClub = isNBA(s), how = nbaClub && !own ? room(s, salary) : 'cap';
-  if (!how) return no(`Over the salary cap of ${money(salaryCap(s))}. You can offer ${midLevelLeft(s) ? `up to ${money(midLevel(s))} with your mid-level exception` : `only the minimum, ${money(minimumSalary(s))}`}.`);
-  const limit = nbaClub ? Math.max(e.salaryBudget, Math.round(taxLine(s) * 1.15)) : e.salaryBudget;
-  if (after > limit && !(nbaClub && salary <= minimumSalary(s))) return no(`The board refuses: salaries would be ${money(after)}, the budget is ${money(limit)}.`);
   const want = asking(s, p, role) * (years === 3 && p.age < 25 ? 1.06 : years === 1 && p.age > 30 ? 1.05 : 1) * (wantsNba(p) && !nba ? 1.15 : nba ? 0.95 : 1);
   const worth = salary + bonus * 0.6; // a bonus is not certain money
   if (worth < want * 0.97 && wantsNba(p) && !nba && worth >= want / 1.15 * 0.97) return no(`${p.name} wants an NBA exit clause, or a lot more money.`);
   if (worth < want * 0.97) return no(worth < want * 0.75 ? `${p.name}'s agent calls the offer far too low.` : `${p.name} wants a bit more money for that role.`);
   const contract: Contract = { salary, years, role, ...(bonus && { bonus }), ...(nba && { nba }) };
-  if (own) { e.contracts[id] = contract; return { ok: true, text: `${p.name} signed a new contract.` }; }
-  if (fee) book(s, `Buyout: ${p.name}`, -fee);
+  sign(s, id, contract, fee);
+  return { ok: true, text: own ? `${p.name} signed a new contract.` : `${p.name} has joined your club.` };
+}
+
+/** Why the salary cannot be paid, if it cannot. `extra` is wages already offered to others. */
+export function wageProblem(s: Season, id: string, salary: number, extra = 0): string | undefined {
+  const own = clubOf(s, id)?.id === s.club, e = s.economy;
+  const counted = own && e.contracts[id].years > 0 ? e.contracts[id].salary : 0;
+  const after = payroll(s) + salary - counted + extra;
+  // In the NBA you may go over the cap to keep your own players, but new ones have to fit the rules.
+  const nbaClub = isNBA(s);
+  if (nbaClub && !own && !room(s, salary)) return `Over the salary cap of ${money(salaryCap(s))}. You can offer ${midLevelLeft(s) ? `up to ${money(midLevel(s))} with your mid-level exception` : `only the minimum, ${money(minimumSalary(s))}`}.`;
+  const limit = nbaClub ? Math.max(e.salaryBudget, Math.round(taxLine(s) * 1.15)) : e.salaryBudget;
+  if (after > limit && !(nbaClub && salary <= minimumSalary(s))) return `The board refuses: salaries would be ${money(after)}, the budget is ${money(limit)}.`;
+}
+
+/** Writes an agreed deal into the books. */
+export function sign(s: Season, id: string, contract: Contract, fee = 0, signing = 0) {
+  const e = s.economy, p = findPlayer(s, id)!;
+  if (signing) book(s, `Signing fee: ${p.name}`, -signing);
+  if (clubOf(s, id)?.id === s.club) { e.contracts[id] = contract; return; }
+  const how = isNBA(s) ? room(s, contract.salary) : 'cap';
+  if (fee) book(s, `Transfer: ${p.name}`, -fee);
   move(s, id, s.club, contract);
   if (how === 'mid-level') s.career.midLevel = s.career.year;
   delete e.knowledge[id];
   e.scouting = e.scouting.filter(x => x !== id);
-  return { ok: true, text: `${p.name} has joined your club.` };
 }
 
 export function release(s: Season, id: string): Reply {
