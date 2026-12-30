@@ -47,3 +47,14 @@ test('injuries end on a date', () => {
   delete old.today; old.career.injuries[id] = { rounds: 2, name: 'Knock', knock: true };
   assert.ok(upgradeSave(db, old).career.injuries[id].until > D.today(old));
 });
+
+test('the assistant can play your games while the days pass', async () => {
+  const { newSeason } = await import('../src/engine/season.ts');
+  const { advanceDay } = await import('../src/engine/days.ts');
+  const { readFileSync } = await import('node:fs');
+  const db = JSON.parse(readFileSync(new URL('../src/data/database.json', import.meta.url), 'utf8'));
+  const s = newSeason(db, 'zal', 5);
+  let played = 0;
+  for (let i = 0; i < 60; i++) { assert.notEqual(advanceDay(s, () => played++), 'Game day'); s.economy.fired = false; }
+  assert.ok(played >= 8, `played ${played}`);
+});

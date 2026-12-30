@@ -40,14 +40,18 @@ export function summerDay(s: Season): string[] {
   return T.resolve(s);
 }
 
-/** Moves on one day. Returns why the manager should stop and look, or nothing to carry on. */
-export function advanceDay(s: Season): string | undefined {
+/**
+ * Moves on one day. Returns why the manager should stop and look, or nothing to carry on.
+ * Given `onGame`, the assistant plays your games instead of stopping for them.
+ */
+export function advanceDay(s: Season, onGame?: (r: MatchResult) => void): string | undefined {
   if (over(s)) return 'The season is over';
-  if (gameToday(s)) return 'Game day';
+  const playing = gameToday(s);
+  if (playing && !onGame) return 'Game day';
   const before = { bids: new Set((s.economy.bids ?? []).map(b => b.player)), hurt: hurt(s), open: M.windowOpen(s), confidence: s.economy.confidence };
-  s.today = today(s) + DAY;
-  heal(s, s.today);
-  settle(s);
+  // A game day is spent playing; any other is spent getting to tomorrow.
+  if (playing) { const r = playToday(s); if (r) onGame!(r); }
+  else { s.today = today(s) + DAY; heal(s, s.today); settle(s); }
   const said = T.resolve(s);
   if (s.economy.fired) return 'The board has sacked you';
   if (finished(s)) return 'The season is over';
@@ -58,5 +62,5 @@ export function advanceDay(s: Season): string | undefined {
   if (out) return `${name(s, out)} is injured`;
   if (before.open && !M.windowOpen(s)) return 'The transfer window has closed';
   if (before.confidence >= 25 && s.economy.confidence < 25) return 'The board is losing patience';
-  if (gameToday(s)) return 'Game day';
+  if (!onGame && gameToday(s)) return 'Game day';
 }

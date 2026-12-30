@@ -204,8 +204,11 @@ function home(s: Season) {
     const ready = gameToday(s), when = g && gameDate(s, s.slot ?? 'el', g), wait = when ? Math.round((when - today(s)) / DAY) : 0;
     html += g ? `<div class="match"><div>${badge(g.home)}<b>${esc(club(g.home).name)}</b></div><em>vs</em><div>${badge(g.away)}<b>${esc(club(g.away).name)}</b></div></div>` : '<h3>No game coming up</h3>';
     html += ready ? `<div class="pair"><button data-act="coach">Coach live</button><button class="ghost" data-act="play">Instant result</button></div>`
-      : (g ? `<p>Game ${wait === 1 ? 'tomorrow' : `in ${wait} days`}.</p>` : '') + (sim ? '<button data-act="stop">■ Stop</button>'
+      : g ? `<p>Game ${wait === 1 ? 'tomorrow' : `in ${wait} days`}.</p>` : '';
+    // On a game day there is only somewhere to go if the assistant may play it.
+    html += (sim ? '<button data-act="stop">■ Stop</button>' : ready && !autoGames ? ''
         : `<div class="pair"><select id="span" aria-label="How far to go">${Object.entries(SPANS).map(([k, v]) => `<option value="${k}"${k === span ? ' selected' : ''}>${v[0]}</option>`).join('')}</select><button data-act="sim">Continue ▸</button></div>`)
+      + `<label class="check"><input type="checkbox" id="auto"${autoGames ? ' checked' : ''}> Assistant plays my games</label>`
       + (simNote ? `<p class="warn" role="status">${esc(simNote)}</p>` : '');
   }
   html += `</div>` + (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '') + pressCard(s) + complaints(s).slice(0, 2).map(p => `<div class="card"><h3>${pname(p)} wants to talk</h3><p>His mood is ${mood(morale(s, p.id)).toLowerCase()}: about ${Math.round(recentMinutes(s, p))} minutes a game, as a ${roleOf(s, p)} player he expects ${Math.round(expectedMinutes(s, p))}.</p>${talkButtons(s, p)}</div>`).join('') + (T.talks(s).some(T.yourMove) ? `<div class="card"><h3>Talks waiting for you</h3><button data-deals="1">Open talks</button></div>` : '') + bids(s) + friendlies(s);
@@ -705,23 +708,35 @@ async function loadFrom(n: number) {
 }
 
 /** Days pass one at a time until the chosen span is over, something happens or you stop it. */
-const SPANS: Record<string, [string, number]> = { game: ['Until next game', 400], week: ['One week', 7], day: ['One day', 1] };
-let sim: { timer: number; left: number } | undefined, span = 'game', simNote = '';
+const SPANS: Record<string, [string, number]> = { game: ['Until next game', 400], week: ['One week', 7], day: ['One day', 1], month: ['One month', 30], season: ['Rest of the season', 999] };
+/** Whether the assistant plays your games while the days pass. */
+let autoGames = false;
+try { autoGames = localStorage.getItem('bm-auto') === '1'; } catch { /* not remembered */ }
+/** What happened on the way. */
+const tally = (x: { won: number; lost: number }) => (x.won + x.lost ? `Your assistant played ${x.won + x.lost}: ${x.won} won, ${x.lost} lost.` : '');
+let sim: { timer: number; left: number; won: number; lost: number } | undefined, span = 'game', simNote = '';
 function stopSim() { if (sim) clearTimeout(sim.timer); sim = undefined; }
 function startSim() {
   if (!season) return;
   stopSim(); simNote = ''; flash = '';
   if (season.lineup.starters.length !== 5) { tab = 'team'; render(); return; }
-  sim = { timer: 0, left: SPANS[span][1] };
+  sim = { timer: 0, left: SPANS[span][1], won: 0, lost: 0 };
   tick();
 }
 function tick() {
   if (!season || !sim || screen !== 'game') return stopSim();
-  const why = advanceDay(season);
+  const run = sim, mine = season.club;
+  const why = advanceDay(season, autoGames && season.lineup.starters.length === 5 ? r => {
+    const [h, a] = r.teams;
+    if ((h.clubId === mine) === (h.score > a.score)) run.won++; else run.lost++;
+    last = r;
+    // "Until next game" means just that one.
+    if (span === 'game') run.left = 1;
+  } : undefined);
   sim.left--;
   save();
-  if (why || sim.left <= 0) { simNote = why ?? ''; sim = undefined; if (why) { tab = 'home'; sub.home = 'now'; open = undefined; } }
-  else sim.timer = window.setTimeout(tick, 450);
+  if (why || sim.left <= 0) { simNote = [why, tally(run)].filter(Boolean).join('. '); sim = undefined; if (why) { tab = 'home'; sub.home = 'now'; open = undefined; } }
+  else sim.timer = window.setTimeout(tick, autoGames ? 200 : 450);
   render();
 }
 
@@ -803,11 +818,11 @@ app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, counter, deals, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
   // Any button stops the days passing.
-  const wasSimming = !!sim; stopSim();
+  const wasSimming = !!sim, stopped = sim; stopSim();
   const wasWatching = watching !== undefined; stopWatching();
   if (act === 'pause') { render(); return; }
   if (act === 'watch') { if (!wasWatching) { sub.live = 'court'; watch(); } return; }
-  if (act === 'stop') { render(); return; }
+  if (act === 'stop') { if (sim === undefined && wasSimming) simNote = tally(stopped!); render(); return; }
   if (act === 'sim') { if (!wasSimming) startSim(); return; }
   if (b.dataset.more) { more = !more; render(); return; }
   if (deals) { tab = 'market'; sub.market = 'talks'; open = undefined; flash = ''; render(); scrollTo(0, 0); return; }
@@ -962,6 +977,7 @@ app.addEventListener('change', e => {
   }
   const { tactic, start, min } = el.dataset;
   if (el.id === 'span') { span = el.value; return; }
+  if (el.id === 'auto') { stopSim(); autoGames = (el as HTMLInputElement).checked; try { localStorage.setItem('bm-auto', autoGames ? '1' : '0'); } catch { /* not remembered */ } render(); return; }
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && open) { if (el.value) season.career.plans[open] = el.value as C.Focus; else delete season.career.plans[open]; save(); return; }
   if (el.id === 'academy') { A.setLevel(season, Number(el.value)); save(); render(); return; }
