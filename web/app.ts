@@ -45,8 +45,8 @@ function importText(text: string) {
 const app = document.getElementById('app')!;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]!));
 const club = (id: string) => (season?.world ?? db).clubs.find(c => c.id === id)!;
-const chip = (c: { color: string; name: string }) => `<i style="background:${c.color}"></i>${esc(c.name)}`;
-const tag = (id: string) => chip(club(id));
+const dot = (c: { color: string; name: string }) => `<i style="background:${c.color}"></i>${esc(c.name)}`;
+const tag = (id: string) => dot(club(id));
 const overall = (p: Player) => Math.round(M.overall(p));
 const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
 const LABELS: Record<string, string> = { offIQ: 'offensive IQ', defIQ: 'defensive IQ', perimeterD: 'perimeter defense', interiorD: 'interior defense', offReb: 'offensive rebounding', defReb: 'defensive rebounding' };
@@ -667,7 +667,7 @@ function render() {
   if (screen === 'settings') { app.innerHTML = settings(); return; }
   if (screen === 'load' || (screen === 'save' && season)) { app.innerHTML = slotScreen(screen === 'save'); return; }
   if (screen === 'clubs' || !season) {
-    app.innerHTML = `<button class="ghost back" data-act="menu">← Main menu</button><h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.ec)], ['Champions League, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.cl)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${chip(c)}</button>`).join('')}</div>`).join('')}`;
+    app.innerHTML = `<button class="ghost back" data-act="menu">← Main menu</button><h1>Choose your club</h1><p>Fictional clubs and players. Your progress is saved on this device.</p>${[[db.competition, db.clubs.filter(inEL)], ...Object.entries(NATIONS).map(([key, n]) => [n.league, db.clubs.filter(c => c.noEL && !c.lower && clubNation(c) === key)]), ['EuroCup, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.ec)], ['Champions League, other countries', db.clubs.filter(c => c.noEL && !clubNation(c) && !c.lower && c.cl)]].filter(([, list]) => (list as typeof db.clubs).length).map(([title, list]) => `<h2>${esc(title as string)}</h2><div class="clubs">${(list as typeof db.clubs).map(c => `<button class="ghost" data-club="${c.id}">${dot(c)}</button>`).join('')}</div>`).join('')}`;
     return;
   }
   const views = { home, team, market, finances, table, games, leaders, history };
