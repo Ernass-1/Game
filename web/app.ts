@@ -459,12 +459,15 @@ function talkList(s: Season) {
   }).join('');
 }
 
+/** Budget left once your other open offers are counted. */
+const salaryRoom = (s: Season, except: string) => s.economy.salaryBudget - M.payroll(s) - T.pledged(s, except).salary;
+
 function contractForm(s: Season, p: Player, own: boolean, t: T.Talk | undefined) {
   const c = s.economy.contracts[p.id], want = t?.want, most = T.maxYears(p);
   const years = Math.min(most, offerYears ?? want?.years ?? T.wantedYears(p));
   const ask = want && offerRole === want.role && years === want.years ? want.salary : T.demand(s, p, offerRole, years);
-  const room = isNBA(s) ? (own ? 'Your own players may take you over the cap.' : `Cap room: ${M.money(Math.max(0, salaryCap(s) - M.payroll(s)))}. ${midLevelLeft(s) ? `Mid-level exception: ${M.money(midLevel(s))}.` : 'Mid-level exception used.'} Minimum: ${M.money(minimumSalary(s))}.`)
-    : `Salary room: ${M.money(s.economy.salaryBudget - M.payroll(s) + (own ? c.salary : 0))}.`;
+  const room = isNBA(s) ? (own ? 'Your own players may take you over the cap.' : `Cap room: ${M.money(Math.max(0, salaryCap(s) - M.payroll(s)))}. Budget room: ${M.money(salaryRoom(s, p.id))}. ${midLevelLeft(s) ? `Mid-level exception: ${M.money(midLevel(s))}.` : 'Mid-level exception used.'} Minimum: ${M.money(minimumSalary(s))}.`)
+    : `Salary room: ${M.money(salaryRoom(s, p.id) + (own && c.years > 0 ? c.salary : 0))}.`;
   return `<div class="grid">
     <label>Promised role<select id="role">${(['star','starter','rotation','bench'] as const).map(r => `<option${r === offerRole ? ' selected' : ''}>${r}</option>`).join('')}</select></label>
     <label>Years<select id="years">${Array.from({ length: most }, (_, i) => `<option${i + 1 === years ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
@@ -561,7 +564,7 @@ function finances(s: Season) {
   if (view === 'news') return top + (e.news.length ? scroll(e.news.map(n => `<tr><th>${esc(n)}</th></tr>`).join('')) : '<p>Nothing yet.</p>');
   return top + `<h2>Board</h2><div class="card">Goal: <b>${M.GOALS[e.goal]}</b><br>Confidence: <b>${Math.round(e.confidence)}%</b> (${mood})</div>
     <h2>Requests</h2>${flash ? `<p class="card" role="status">${esc(flash)}</p>` : ''}<div class="card">${(Object.keys(P.ASKS) as P.Ask[]).map(a => `<button class="ghost" data-ask="${a}"${s.career.asked?.[a] === s.career.year || s.stage === 'offseason' ? ' disabled' : ''}>${P.ASKS[a].label}</button><p><small>${P.ASKS[a].does}</small></p>`).join('')}</div>
-    <h2>Money</h2><div class="card">Cash: <b class="${e.cash < 0 ? 'warn' : ''}">${M.money(e.cash)}</b><br>Salaries: <b>${M.money(M.payroll(s))}</b> of ${M.money(e.salaryBudget)} budget${isNBA(s) ? `<br>Salary cap: ${M.money(salaryCap(s))}<br>Luxury tax from: ${M.money(taxLine(s))}${luxuryTax(s) ? `<br><b class="warn">Tax due: ${M.money(luxuryTax(s))}</b>` : ''}<br>Mid-level exception: ${midLevelLeft(s) ? M.money(midLevel(s)) : 'used'}` : ''}</div>`;
+    <h2>Money</h2><div class="card">Cash: <b class="${e.cash < 0 ? 'warn' : ''}">${M.money(e.cash)}</b><br>Salaries: <b>${M.money(M.payroll(s))}</b> of ${M.money(e.salaryBudget)} budget${T.pledged(s, '').salary ? `<br>Offered in open talks: ${M.money(T.pledged(s, '').salary)}` : ''}${isNBA(s) ? `<br>Salary cap: ${M.money(salaryCap(s))}<br>Luxury tax from: ${M.money(taxLine(s))}${luxuryTax(s) ? `<br><b class="warn">Tax due: ${M.money(luxuryTax(s))}</b>` : ''}<br>Mid-level exception: ${midLevelLeft(s) ? M.money(midLevel(s)) : 'used'}` : ''}</div>`;
 }
 
 function names() {

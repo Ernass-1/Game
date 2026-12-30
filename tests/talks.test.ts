@@ -82,3 +82,16 @@ test('talks end with the summer, and careers keep running with them', () => {
   assert.ok(C.startNextSeason(s, db));
   assert.equal(s.talks, undefined);
 });
+
+test('offers to many players at once can never add up past the salary budget', () => {
+  for (const club of ['zal', 'nden']) for (const renew of [false, true]) {
+    const s = newSeason(db, club, 4); s.economy.cash += 1e6;
+    const before = M.payroll(s), list = renew ? M.roster(s) : [...s.world.freeAgents].sort((a, b) => M.value(a) - M.value(b));
+    for (const p of list) T.propose(s, p.id, { salary: Math.round(T.demand(s, p, 'bench', 2) * 1.1), years: 2, role: 'bench' });
+    for (const t of T.talks(s)) t.rivals = [];
+    const said = T.resolve(s, today(s) + 9 * DAY);
+    assert.ok(M.payroll(s) <= Math.max(before, s.economy.salaryBudget), `${club} ${M.payroll(s)} of ${s.economy.salaryBudget}`);
+    // What could not be paid was refused when offered, not after the player said yes.
+    assert.ok(!said.some(x => x.includes('fell through')), said.join(' | '));
+  }
+});

@@ -3,7 +3,7 @@ import type { Season } from './season.ts';
 import type { Club, Player } from './types.ts';
 import type { Rng } from './rng.ts';
 import * as M from './market.ts';
-import { isNBA, salaryCap, taxLine } from './cap.ts';
+import { isNBA, salaryCap } from './cap.ts';
 
 export const MAX_PLAYERS = 3;
 
@@ -47,7 +47,7 @@ export function trade(s: Season, clubId: string, give: string[], get: string[]):
   const theirs = blocked(s, club.id, into, out);
   if (theirs) return no(`${club.name} ${theirs}.`);
   const pay = (l: Player[]) => l.reduce((t, p) => t + s.economy.contracts[p.id].salary, 0);
-  const limit = Math.max(s.economy.salaryBudget, Math.round(taxLine(s) * 1.15));
+  const limit = s.economy.salaryBudget;
   if (pay(into) > pay(out) && M.payroll(s) - pay(out) + pay(into) > limit) return no(`The owner will not let salaries go over ${M.money(limit)}.`);
   // A club wants a little more than it gives up, and a lot more for its best player.
   const best = [...club.players].sort((a, b) => M.overall(b) - M.overall(a))[0];
@@ -92,5 +92,7 @@ export function acceptOffer(s: Season, clubId: string, give: string, get: string
   if (!M.windowOpen(s) || !out.length || into.length !== get.length) return { ok: false, text: 'That offer is no longer there.' };
   const mine = blocked(s, s.club, out, into), theirs = blocked(s, club.id, into, out);
   if (mine || theirs) return { ok: false, text: mine ? `Your club ${mine}.` : `${club.name} ${theirs}.` };
+  const pay = (l: Player[]) => l.reduce((t, p) => t + s.economy.contracts[p.id].salary, 0);
+  if (pay(into) > pay(out) && M.payroll(s) - pay(out) + pay(into) > s.economy.salaryBudget) return { ok: false, text: `The board refuses: the trade would take salaries over the ${M.money(s.economy.salaryBudget)} budget.` };
   return swap(s, club, out, into);
 }

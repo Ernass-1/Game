@@ -1,5 +1,5 @@
 import { facility } from './facilities.ts';
-import { isNBA, room, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary } from './cap.ts';
+import { isNBA, room, salaryCap, midLevel, midLevelLeft, minimumSalary } from './cap.ts';
 import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
 import { makeBid, payBonuses, wantsNba, type Bid, type Friendly } from './deals.ts';
@@ -238,8 +238,10 @@ export function wageProblem(s: Season, id: string, salary: number, extra = 0): s
   // In the NBA you may go over the cap to keep your own players, but new ones have to fit the rules.
   const nbaClub = isNBA(s);
   if (nbaClub && !own && !room(s, salary)) return `Over the salary cap of ${money(salaryCap(s))}. You can offer ${midLevelLeft(s) ? `up to ${money(midLevel(s))} with your mid-level exception` : `only the minimum, ${money(minimumSalary(s))}`}.`;
-  const limit = nbaClub ? Math.max(e.salaryBudget, Math.round(taxLine(s) * 1.15)) : e.salaryBudget;
-  if (after > limit && !(nbaClub && salary <= minimumSalary(s))) return `The board refuses: salaries would be ${money(after)}, the budget is ${money(limit)}.`;
+  // The budget holds for everyone. Only two things may pass it: keeping a player for no more than he
+  // costs now, and a minimum contract when an NBA squad is short.
+  const limit = e.salaryBudget, cover = nbaClub && salary <= minimumSalary(s) && roster(s).length < 12;
+  if (after > limit && !cover && !(own && salary <= counted)) return `The board refuses: salaries would be ${money(after)}, the budget is ${money(limit)}.`;
 }
 
 /** Writes an agreed deal into the books. */

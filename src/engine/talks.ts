@@ -63,13 +63,21 @@ export function price(s: Season, id: string) {
   return round10(M.buyout(s, id) * (rank < 3 ? 1.5 : rank < 5 ? 1.25 : rank < 9 ? 1.05 : 0.8));
 }
 
+/** What a talk would add to the yearly salaries if it goes through. */
+function wages(s: Season, t: Talk) {
+  const c = s.economy.contracts[t.id];
+  if (t.kind === 'loan') return (c?.salary ?? 0) * (t.share ?? 1);
+  if (!t.terms) return 0;
+  return t.kind === 'renew' ? Math.max(0, t.terms.salary - (c && c.years > 0 ? c.salary : 0)) : t.terms.salary;
+}
+
 /** Money you have already put on the table elsewhere. */
-function pledged(s: Season, except: string) {
+export function pledged(s: Season, except: string) {
   let salary = 0, cash = 0, places = 0;
   for (const t of talks(s)) {
     if (t.id === except || t.stage === 'closed' || t.kind === 'sale' || t.kind === 'loanOut' || t.kind === 'trade') continue;
     if (t.kind !== 'renew') places++;
-    salary += t.terms && t.kind !== 'renew' ? t.terms.salary : 0;
+    salary += wages(s, t);
     cash += (t.fee ?? 0) + (t.terms?.signing ?? 0);
   }
   return { salary, cash, places };
@@ -167,6 +175,8 @@ export function askLoan(s: Season, id: string, share: number): M.Reply {
   if (s.stage !== 'regular' || !M.windowOpen(s)) return no('Loans can only be agreed while the window is open during the season.');
   if (p.age > D.LOAN_IN_AGE) return no(`${from.name} only lend players aged ${D.LOAN_IN_AGE} or younger.`);
   if (cooling(s, id) || talkFor(s, id)?.stage === 'club') return no(talkFor(s, id)!.note);
+  const wage = s.economy.contracts[id].salary * share;
+  if (M.payroll(s) + pledged(s, id).salary + wage > s.economy.salaryBudget) return no(`No room for his ${M.money(wage)} salary once your other offers are counted.`);
   add(s, { id, kind: 'loan', stage: 'club', from: from.id, share }, `${from.name} are considering a loan.`);
   return yes(`Loan request sent to ${from.name}.`);
 }
