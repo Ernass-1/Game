@@ -45,5 +45,7 @@ export interface Line {
   oreb:number; dreb:number; ast:number; stl:number; blk:number; tov:number; pf:number;
 }
 export interface TeamResult { clubId:string; score:number; quarters:number[]; lines: Line[] }
-export interface Event { period:number; clock:number; side:0|1; text:string; score:[number,number] }
+/** What happened, for drawing it: who did it (p), who else was in it (o), from where, and which side attacked. */
+export interface Act { k:'score'|'miss'|'block'|'steal'|'tov'|'reb'|'foul'|'ft'; off:0|1; p?:string; o?:string; spot?:string }
+export interface Event { period:number; clock:number; side:0|1; text:string; score:[number,number]; act?:Act }
 export interface MatchResult { seed:number; teams:[TeamResult,TeamResult]; events: Event[] }

@@ -5,6 +5,7 @@ import * as Slots from './slots.ts';
 import * as Sys from '../src/engine/system.ts';
 import * as Fac from '../src/engine/facilities.ts';
 import { defaultLineup } from '../src/engine/match.ts';
+import { court, resetCourt } from './court.ts';
 import * as Trade from '../src/engine/trade.ts';
 import { gameMinutes } from '../src/engine/match.ts';
 import { isNBA, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary, luxuryTax } from '../src/engine/cap.ts';
@@ -588,7 +589,7 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
   const team = (i: 0|1) => `<div class="row"><span>${tag(v.sides[i].clubId)}<br><small>Team fouls ${v.sides[i].fouls} · Timeouts ${v.sides[i].timeouts}</small></span><b class="final">${v.score[i]}</b></div>`;
   let html = `<div class="card board"><small>${v.done ? 'Final' : when(v.period, v.clock)}</small>${team(0)}${team(1)}</div>`;
   html += v.done ? `<button data-act="confirm">Continue</button>`
-    : `<div class="controls"><button data-go="play">Next play</button><button data-go="two">2 minutes</button><button data-go="quarter">End of quarter</button><button class="ghost" data-go="end">Assistant finishes</button></div>`;
+    : `<div class="controls"><button data-act="${watching ? 'pause' : 'watch'}">${watching ? '❚❚ Pause' : '▶ Watch'}</button><button class="ghost" data-go="play">Next play</button><button data-go="two">2 minutes</button><button data-go="quarter">End of quarter</button><button class="ghost" data-go="end">Assistant finishes</button></div>`;
   if (liveNote) html += `<p class="warn" role="status">${esc(liveNote)}</p>`;
   const feed = `<ul>${coach!.match.events.slice(-12).reverse().map(e => `<li><span>${when(e.period, e.clock)}</span><span>${esc(e.text)}</span><b>${e.score[0]}-${e.score[1]}</b></li>`).join('')}</ul>`;
   const players = [...me.players].sort((a, b) => Number(b.on) - Number(a.on) || b.sec - a.sec);
@@ -596,9 +597,15 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
     `<tr class="${p.pf >= (isNBA(season!) ? 6 : 5) ? 'out' : ''}"><th>${esc(p.name)} <small>${p.pos}</small></th><td><input type="checkbox" data-five="${p.id}" aria-label="On court ${esc(p.name)}"${chosen.has(p.id) && p.pf < 5 ? ' checked' : ''}${p.pf >= 5 || v.done ? ' disabled' : ''}></td><td class="${p.energy < 60 ? 'warn' : ''}">${p.energy}</td><td>${p.pf}</td><td>${p.pts}</td><td>${Math.round(p.sec / 60)}</td></tr>`).join(''))
     + `<button data-act="sub"${v.done ? ' disabled' : ''}>Make substitution (${chosen.size}/5)</button>`
     + (me.manual ? `<button class="ghost" data-act="assist">Let the assistant substitute</button>` : `<p><small>The assistant is handling substitutions.</small></p>`);
-  const views: [string, string][] = v.done ? [['feed', 'Plays'], ['subs', 'Players']] : [['feed', 'Plays'], ['subs', 'Subs'], ['timeout', `Timeout ${me.timeouts}`], ['tactics', 'Tactics'], ['match', 'Matchups']];
+  const views: [string, string][] = v.done ? [['court', 'Court'], ['feed', 'Plays'], ['subs', 'Players']] : [['court', 'Court'], ['feed', 'Plays'], ['subs', 'Subs'], ['timeout', `Timeout ${me.timeouts}`], ['tactics', 'Tactics'], ['match', 'Matchups']];
   const view = current('live', views.map(x => x[0]));
   html += seg('live', views);
+  if (view === 'court') {
+    const team = (i: 0|1) => ({ color: club(v.sides[i].clubId).color, five: v.sides[i].players.filter(p => p.on) });
+    const events = coach!.match.events, fresh = events.slice(lastStep), latest = fresh.find(e => e.act && e.act.k !== 'reb') ?? events.at(-1);
+    const line = latest ? `${when(latest.period, latest.clock)} · ${esc(fresh.map(e => e.text).join('. ') || latest.text)}` : 'Press Watch or Next play to tip off.';
+    return html + court([team(0), team(1)], fresh, v.period > 2 ? 2 : 1, line);
+  }
   if (view === 'feed') return html + (coach!.match.events.length ? feed : '<p>Press Next play to tip off.</p>');
   if (view === 'subs') return html + subs;
   const t = me.tactics;
@@ -614,6 +621,21 @@ function liveScreen(s: Season, v: LiveView, side: 0|1) {
     + `<label>Double team<select data-live="double">${option('', 'Nobody', me.double)}${opp.players.map(p => option(p.id, `${p.name} (${p.pts} pts)`, me.double)).join('')}</select></label>`;
 }
 
+/** The first event of the latest step, which is what the court shows. */
+let lastStep = 0, watching: number | undefined;
+function stopWatching() { if (watching !== undefined) clearTimeout(watching); watching = undefined; }
+/** Plays the game out a possession at a time until the quarter ends. */
+function watch() {
+  if (!season?.live || !coach || screen !== 'game') return stopWatching();
+  const period = coach.match.view().period;
+  // A step that only burns clock shows nothing, so this moves on until something happens.
+  advance('play');
+  const v = coach.match.view();
+  if (v.done || v.period !== period) watching = undefined;
+  else watching = window.setTimeout(watch, 1500);
+  save(); render();
+}
+
 /** Sends a coaching command and remembers it, so the game can be restored later. */
 function command(cmd: Command, fail: string) {
   if (!season?.live || !coach) return;
@@ -624,7 +646,9 @@ function advance(to: string) {
   if (!season?.live || !coach) return;
   const m = coach.match, start = m.view(), events = m.events.length;
   liveNote = '';
+  lastStep = events;
   while (!m.done) {
+    lastStep = m.events.length;
     m.step();
     const v = m.view();
     if (to === 'play' && m.events.length > events) break;
@@ -780,6 +804,9 @@ app.addEventListener('click', e => {
   const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, counter, deals, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
   // Any button stops the days passing.
   const wasSimming = !!sim; stopSim();
+  const wasWatching = watching !== undefined; stopWatching();
+  if (act === 'pause') { render(); return; }
+  if (act === 'watch') { if (!wasWatching) { sub.live = 'court'; watch(); } return; }
   if (act === 'stop') { render(); return; }
   if (act === 'sim') { if (!wasSimming) startSim(); return; }
   if (b.dataset.more) { more = !more; render(); return; }
@@ -827,7 +854,7 @@ app.addEventListener('click', e => {
   if (job && season) { C.takeJob(season, job); flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {
     if (season.lineup.starters.length !== 5) tab = 'team';
-    else { season.live = { v: 5, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'feed'; if (!coach) delete season.live; }
+    else { season.live = { v: 5, at: 0, actions: [] }; coach = liveMatch(season); draft = undefined; liveNote = ''; sub.live = 'court'; lastStep = 0; resetCourt(); if (!coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
   if (season && b.dataset.draft !== undefined) { flash = draftPick(season, b.dataset.draft || undefined).text; save(); render(); return; }

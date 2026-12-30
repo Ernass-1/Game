@@ -1,7 +1,7 @@
 import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
 import { Rng } from './rng.ts';
 import { ROLES, roleBonus, type Role } from './roles.ts';
-import { DEFAULT_TACTICS, type Attribute, type Club, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
+import { DEFAULT_TACTICS, type Attribute, type Club, type Act, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
 
 /** Calibration knobs, tuned with scripts/calibrate.ts */
 export const TUNE = {
@@ -86,7 +86,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
   const on = (s: 0|1) => sides[s].squad.filter(x => x.on);
   const avg = (s: 0|1, a: Attribute) => { const f = on(s); return f.reduce((t, x) => t + rate(s, x, a), 0) / f.length; };
-  const log = (side: 0|1, text: string) => { if (opts.log !== false) events.push({ period, clock: Math.max(0, Math.round(clock)), side, text, score: [sides[0].score, sides[1].score] }); };
+  const log = (side: 0|1, text: string, act?: Act) => { if (opts.log !== false) events.push({ period, clock: Math.max(0, Math.round(clock)), side, text, score: [sides[0].score, sides[1].score], ...(act && { act }) }); };
   const score = (s: 0|1, x: P, pts: number) => { sides[s].score += pts; sides[s].quarters[period - 1] += pts; x.line.pts += pts; };
 
   function substitute() {
@@ -140,7 +140,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       missed = !rng.chance(Math.min(0.95, TUNE.ft + (rate(s, x, 'freeThrow') - 73) * 0.0050 + late));
       x.line.fta++; if (!missed) { x.line.ftm++; made++; score(s, x, 1); }
     }
-    log(s, `${x.p.name} makes ${made} of ${n} free throws`);
+    log(s, `${x.p.name} makes ${made} of ${n} free throws`, { k: 'ft', off: s, p: x.p.id });
     return missed;
   }
 
@@ -189,7 +189,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const attr: Attribute = side === off ? 'offReb' : 'defReb';
     const x = rng.weighted(on(side), q => Math.pow(rate(side, q, attr) / 60, 4));
     if (side === off) x.line.oreb++; else x.line.dreb++;
-    log(side, `${x.p.name} grabs the ${side === off ? 'offensive' : 'defensive'} rebound`);
+    log(side, `${x.p.name} grabs the ${side === off ? 'offensive' : 'defensive'} rebound`, { k: 'reb', off, p: x.p.id });
     return side;
   }
 
@@ -202,7 +202,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     if (d.fouling && period >= 4 && clock <= 40 && clock > 2 && lead >= 1 && lead <= 8) {
       elapse(rng.int(2, 4));
       const fouler = foul(def); substitute();
-      log(def, `${fouler.p.name} fouls to stop the clock`);
+      log(def, `${fouler.p.name} fouls to stop the clock`, { k: 'foul', off, o: fouler.p.id });
       if (d.fouls >= 5) {
         const x = rng.weighted(on(off), q => Math.pow(rate(off, q, 'handling') / 70, 4));
         return freeThrows(off, x, 2) ? { next: rebound(off), second: true } : flip;
@@ -227,8 +227,8 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       loser.line.tov++;
       if (rng.chance(TUNE.stealShare)) {
         const thief = rng.weighted(on(def), q => Math.pow(rate(def, q, 'steal') / 60, 3));
-        thief.line.stl++; log(def, `${thief.p.name} steals from ${loser.p.name}`);
-      } else log(off, `${loser.p.name} turns it over`);
+        thief.line.stl++; log(def, `${thief.p.name} steals from ${loser.p.name}`, { k: 'steal', off, p: loser.p.id, o: thief.p.id });
+      } else log(off, `${loser.p.name} turns it over`, { k: 'tov', off, p: loser.p.id });
       return flip;
     }
     if (rng.chance(TUNE.floorFoul * (1 + hard * 0.32) + (cover === 'hedge' ? 0.01 * k : 0))) {
@@ -237,7 +237,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
         const x = rng.pick(on(off));
         return freeThrows(off, x, 2) ? { next: rebound(off), second: true } : flip;
       }
-      log(def, `Foul on ${d.club.short}`);
+      log(def, `Foul on ${d.club.short}`, { k: 'foul', off });
       return { next: off, second: true };
     }
 
@@ -289,7 +289,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     if (!fouled && rng.chance(TUNE.block[shot] * Math.pow(rate(def, defender, 'block') / 65, 2))) {
       const blocker = rng.weighted(on(def), q => Math.pow(rate(def, q, 'block') / 60, 4));
       blocker.line.blk++; if (shot === 'three') x.line.a3++; else x.line.a2++;
-      log(def, `${blocker.p.name} blocks ${x.p.name}`);
+      log(def, `${blocker.p.name} blocks ${x.p.name}`, { k: 'block', off, p: x.p.id, o: blocker.p.id, spot: shot });
       const side = rebound(off); return { next: side, second: side === off };
     }
     const base = shot === 'three' ? TUNE.three : TUNE.two[shot];
@@ -300,12 +300,12 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     if (fouled) foul(def);
     if (made) {
       score(off, x, shot === 'three' ? 3 : 2);
-      let helper = '';
+      let helper = '', from: string | undefined;
       if (rng.chance(TUNE.assist + ({ motion: 0, pnr: 0.04, iso: -0.16, post: -0.05, offball: 0.08 })[play] + (avg(off, 'vision') - 70) * 0.004 + (shot === 'three' ? 0.1 : shot === 'post' ? -0.2 : 0))) {
         const a = rng.weighted(on(off).filter(q => q !== x), q => Math.pow(q.p.tendencies.pass * spec(q).pass / 50, 2.5) * rate(off, q, 'vision'));
-        a.line.ast++; helper = ` (assist ${a.p.name})`;
+        a.line.ast++; helper = ` (assist ${a.p.name})`; from = a.p.id;
       }
-      log(off, `${x.p.name} scores ${label}${helper}`);
+      log(off, `${x.p.name} scores ${label}${helper}`, { k: 'score', off, p: x.p.id, o: from, spot: shot });
       if (fouled) { substitute(); if (freeThrows(off, x, 1)) { const s = rebound(off); return { next: s, second: s === off }; } }
       else if (rng.chance(0.3)) substitute();
       return flip;
@@ -314,7 +314,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       substitute();
       return freeThrows(off, x, shot === 'three' ? 3 : 2) ? ((s) => ({ next: s, second: s === off }))(rebound(off)) : flip;
     }
-    log(off, `${x.p.name} misses ${label}`);
+    log(off, `${x.p.name} misses ${label}`, { k: 'miss', off, p: x.p.id, spot: shot });
     const side = rebound(off); return { next: side, second: side === off };
   }
 
