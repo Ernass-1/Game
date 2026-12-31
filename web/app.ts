@@ -27,6 +27,7 @@ import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
 import * as N from '../src/engine/names.ts';
 import type { Command, Talk, LiveView } from '../src/engine/match.ts';
+import * as X from '../src/engine/extras.ts';
 import * as K from '../src/engine/coach.ts';
 import { ROLES, roleFit, type Role } from '../src/engine/roles.ts';
 import { ATTRIBUTES, type Database, type MatchResult, type Player, type TeamResult, type Tactics } from '../src/engine/types.ts';
@@ -236,7 +237,7 @@ function summer(s: Season) {
   if (k.offers.length) html += `<h2>Job offers</h2>` + k.offers.map(id => `<button class="ghost" data-job="${id}">Take the job: ${tag(id)}</button>`).join('');
   if (fired) return html + (k.offers.length ? '' : `<button data-act="restart">Start a new career</button>`);
   html += `<h2>Expiring contracts</h2><p>Tap a name to offer a new deal. Anyone unsigned leaves when the season starts.</p>`
-    + (expiring.length ? scroll(expiring.map(p => `<tr><th>${pname(p)}</th><td>${p.age} y</td><td>${chip(overall(p))}</td><td>${k.refused.includes(p.id) ? 'Leaving' : 'Unsigned'}</td></tr>`).join('')) : '<p>Nobody is waiting for a contract.</p>');
+    + (expiring.length ? scroll(expiring.map(p => `<tr><th>${pname(p)}</th><td>${p.age} y</td><td>${chip(overall(p))}</td><td>${k.refused.includes(p.id) ? 'Leaving' : 'Unsigned'}</td><td>${s.economy.contracts[p.id].option ? `<button class="ghost" data-option="${p.id}">Use option</button>` : ''}</td></tr>`).join('')) : '<p>Nobody is waiting for a contract.</p>');
   if (onClock(s)) return html + '<p>Make your draft picks to start the next season.</p>';
   return html + `<p>${staying} players under contract. You need at least ${M.MIN_ROSTER}; 12 is safer. Open places up to 12 are filled with the best players your budget allows.</p><button data-act="next">Start the ${k.year + 1} season</button>`;
 }
@@ -314,7 +315,7 @@ function team(s: Season) {
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
     + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(plan).join('')
-    + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label></div>`;
+    + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label><label>Intensity<select id="intensity">${Object.entries(C.INTENSITY).map(([k, v]) => `<option value="${k}"${k === (s.career.intensity ?? 'normal') ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label><p><small>Hard training develops players faster but injures more of them. Rest tired players.</small></p></div>`;
   if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p><div class="card grid">`
     + players.map(p => `<label>${esc(p.name)} · ${p.pos}<select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
       `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
@@ -490,8 +491,10 @@ function contractForm(s: Season, p: Player, own: boolean, t: T.Talk | undefined)
     <label>Salary per season (€ thousands)<input type="number" id="salary" inputmode="numeric" min="50" step="10" value="${ask}"></label>
     <label>Signing fee, paid now (€ thousands)<input type="number" id="signing" inputmode="numeric" min="0" step="10" value="${want?.signing ?? 0}"></label>
     <label>Playoff bonus (€ thousands)<input type="number" id="bonus" inputmode="numeric" min="0" step="10" value="${want?.bonus ?? 0}"></label>
-    <label class="check"><input type="checkbox" id="nba"${(want ? want.nba : D.wantsNba(p)) ? ' checked' : ''}> NBA exit clause</label></div>
-    <p><small>He would like ${T.wantedYears(p)} year${T.wantedYears(p) > 1 ? 's' : ''}. His agent suggests about ${M.money(ask)} for this deal. ${room} Cash: ${M.money(s.economy.cash)}.</small></p>
+    <label class="check"><input type="checkbox" id="nba"${(want ? want.nba : D.wantsNba(p)) ? ' checked' : ''}> NBA exit clause</label>
+    <label class="check"><input type="checkbox" id="option"${want?.option ? ' checked' : ''}> Club option for an extra season</label>
+    <label${isNBA(s) ? ' hidden' : ''}>Release clause<select id="release">${[0, 3, 5, 8].map(n => `<option value="${n}"${n === (want?.release ? Math.round(want.release / want.salary) : 0) ? ' selected' : ''}>${n ? `${n} seasons of salary` : 'None'}</option>`).join('')}</select></label></div>
+    <p><small>He would like ${T.wantedYears(p)} year${T.wantedYears(p) > 1 ? 's' : ''}. His agent suggests about ${M.money(ask)} for this deal. ${room} Cash: ${M.money(s.economy.cash)}.</small></p>${X.cityDraw(s.world.clubs.find(c => c.id === s.club)!) ? `<p><small>Players like living in ${esc(s.world.clubs.find(c => c.id === s.club)!.city)}, so they ask a little less.</small></p>` : ''}
     <button data-act="offer">${own ? 'Offer new contract' : 'Offer contract'}</button>`
     + (want ? '<button class="ghost" data-act="meet">Accept his demands</button>' : '');
 }
@@ -549,12 +552,16 @@ function player(s: Season, p: Player) {
   const owner = M.clubOf(s, p.id), own = owner?.id === s.club, c = s.economy.contracts[p.id];
   const intro = `<button class="ghost" data-act="back">← Back</button><h2>${esc(p.name)}</h2><p>${p.pos}, age ${p.age}, ${p.height} cm · ${owner ? tag(owner.id) : 'Free agent'}<br>Overall ${range(M.known(s, p, 'overall'))}`
     + (c ? ` · ${M.money(c.salary)} a season, ${c.years > 0 ? `${c.years} year${c.years > 1 ? 's' : ''} left` : 'contract expired'}` : '')
-    + (c?.bonus ? `<br>Playoff bonus ${M.money(c.bonus)}` : '') + (c?.nba ? '<br>NBA exit clause' : '')
+    + (c?.bonus ? `<br>Playoff bonus ${M.money(c.bonus)}` : '') + (c?.nba ? '<br>NBA exit clause' : '') + (c?.option ? '<br>Club option for an extra season' : '') + (c?.release ? `<br>Release clause ${M.money(c.release)}` : '')
+    + (c?.temp ? `<br>Short-term cover for ${esc(M.findPlayer(s, c.temp)?.name ?? 'an injured player')}` : '')
     + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : '');
   let html = '';
   const inj = s.career.injuries[p.id];
   if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${daysLeft(inj.until, today(s))} days.`
-    + (own && inj.knock ? `<button class="ghost" data-act="hurt">${inj.playHurt ? 'Rest him' : 'Play him hurt'}</button><small>He plays below his level and risks a worse injury.</small>` : '') + `</div>`;
+    + (own && inj.knock ? `<button class="ghost" data-act="hurt">${inj.playHurt ? 'Rest him' : 'Play him hurt'}</button><small>He plays below his level and risks a worse injury.</small>` : '')
+    + (own && X.needsCover(s, p.id) ? `<p>Sign short-term cover until he is fit:</p>` + X.coverOptions(s, p.id).map(f => `<button class="ghost" data-cover="${f.id}">${esc(f.name)} · ${f.pos} · ${overall(f)} · ${M.money(X.coverSalary(f))} a season</button>`).join('') : '')
+    + (own && X.coverFor(s, p.id) ? `<p>${esc(X.coverFor(s, p.id)!.name)} is covering for him.</p>` : '') + `</div>`;
+  if (own && C.load(s, p.id, today(s)) > C.tiredAt(s)) html += `<p class="warn">Tired from recent games: more likely to get hurt.</p>`;
   if (own) html += `<label>Individual training${focusSelect('plan', s.career.plans[p.id] ?? '', 'Follow team focus')}</label>`;
   if (flash) html += `<p class="card" role="status">${esc(flash)}</p>`;
   if (c?.loan) html += `<div class="card"><p>He returns to his club at the end of the season.</p></div>`;
@@ -984,11 +991,14 @@ app.addEventListener('click', e => {
     flash = reply.text;
     if (reply.ok) { swap.give.clear(); swap.get.clear(); }
   }
+  else if (b.dataset.cover && open) flash = X.signCover(season, open, b.dataset.cover).text;
+  else if (b.dataset.option) flash = X.useOption(season, b.dataset.option).text;
   else if (act === 'auto') season.lineup = M.autoLineup(season);
   else if (act === 'offer' && open) {
     const val = (id: string) => Math.round(Number((document.getElementById(id) as HTMLInputElement).value));
     const nba = (document.getElementById('nba') as HTMLInputElement).checked;
-    flash = T.propose(season, open, { salary: val('salary'), years: val('years'), role: offerRole, bonus: val('bonus'), signing: val('signing'), nba }).text;
+    flash = T.propose(season, open, { salary: val('salary'), years: val('years'), role: offerRole, bonus: val('bonus'), signing: val('signing'), nba,
+      option: (document.getElementById('option') as HTMLInputElement).checked || undefined, release: val('release') ? val('release') * val('salary') : undefined }).text;
     offerYears = undefined;
   } else if (act === 'meet' && open) { const want = T.talkFor(season, open)?.want; if (want) flash = T.propose(season, open, want).text;
   } else if (act === 'bid' && open) flash = T.bid(season, open, Number((document.getElementById('fee') as HTMLInputElement).value)).text;
@@ -1067,6 +1077,7 @@ app.addEventListener('change', e => {
   const { tactic, start, min } = el.dataset;
   if (el.id === 'span') { span = el.value; return; }
   if (el.id === 'auto') { stopSim(); autoGames = (el as HTMLInputElement).checked; try { localStorage.setItem('bm-auto', autoGames ? '1' : '0'); } catch { /* not remembered */ } render(); return; }
+  if (el.id === 'intensity') { season.career.intensity = el.value as C.Intensity; save(); return; }
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && open) { if (el.value) season.career.plans[open] = el.value as C.Focus; else delete season.career.plans[open]; save(); return; }
   if (el.id === 'academy') { A.setLevel(season, Number(el.value)); save(); render(); return; }

@@ -81,7 +81,7 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
     e.news.unshift(`${s.world.clubs.find(c => c.id === offer.club)!.name} want to trade for ${M.findPlayer(s, offer.player)!.name}`);
     return;
   }
-  const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id) && !s.talks?.some(t => t.id === p.id && t.stage !== 'closed')).slice(0, 8);
+  const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && !e.contracts[p.id].temp && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id) && !s.talks?.some(t => t.id === p.id && t.stage !== 'closed')).slice(0, 8);
   if (!players.length) return;
   const p = rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
   const buyers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && c.strength >= me.strength - 5 && c.players.length < M.MAX_ROSTER

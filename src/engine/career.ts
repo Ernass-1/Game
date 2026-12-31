@@ -2,6 +2,7 @@ import { endTalks, prune } from './talks.ts';
 import { heal, DAY } from './injuries.ts';
 import { facility, type Facility } from './facilities.ts';
 import { qualify } from './qualify.ts';
+import { releaseCover, triggerClauses } from './extras.ts';
 import { isNBA, luxuryTax } from './cap.ts';
 import { startDraft, runDraft } from './draft.ts';
 import { startChampions } from './champions.ts';
@@ -33,6 +34,7 @@ export interface Career {
   /** Levels of the buildings you have paid for. */ facilities?: Partial<Record<Facility, number>>;
   /** NBA: the salary cap, and the year the mid-level exception was last used. */ cap?: number; midLevel?: number;
   year: number; injuries: Record<string, Injury>; training: Focus; plans: Record<string, Focus>;
+  /** How hard you train, and how much each of your players has played lately. */ intensity?: Intensity; load?: Record<string, { minutes: number; at: number }>;
   history: Honour[]; totals: Record<string, { name: string; seasons: number; games: number; pts: number }>;
   hall: { name: string; games: number; pts: number }[];
   best?: { name: string; pts: number; year: number };
@@ -89,6 +91,19 @@ const INJURIES: [number, number, number, string][] = [ // weight, fewest days, m
   [45, 2, 6, 'Knock'], [35, 9, 24, 'Muscle strain'], [15, 28, 55, 'Sprained knee'], [5, 150, 260, 'Torn ligament'],
 ];
 
+export type Intensity = 'light'|'normal'|'hard';
+export const INTENSITY: Record<Intensity, { label: string; risk: number; growth: number }> = {
+  light: { label: 'Light', risk: 0.8, growth: 0.9 }, normal: { label: 'Normal', risk: 1, growth: 1 }, hard: { label: 'Hard', risk: 1.25, growth: 1.12 },
+};
+const intensity = (s: Season) => INTENSITY[s.career.intensity ?? 'normal'];
+/** Minutes in his legs: recent games count in full and fade over a week or two. */
+export function load(s: Season, id: string, now: number) {
+  const l = s.career.load?.[id];
+  return l ? l.minutes * Math.exp(-Math.max(0, now - l.at) / (7 * DAY)) : 0;
+}
+/** Beyond this he is tired, and likelier to get hurt. */
+export const tiredAt = (s: Season) => (isNBA(s) ? 80 : 45);
+
 export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el', now = 0) {
   const played = injuriesAfterRound.played.splice(0), inj = s.career.injuries;
   const rng = new Rng((s.seed + s.career.year * 7907 + s.games.length * 31 + s.round + (s.lt ? (s.week! * 131 + ['el','lt','cup','ec','cl'].indexOf(slot) * 17) : 0)) >>> 0);
@@ -97,7 +112,10 @@ export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el', n
   for (const { id, minutes } of played) {
     const p = M.findPlayer(s, id);
     if (!p || (inj[id] && !hurtBefore.has(id))) continue;
-    const risk = 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / (isNBA(s) ? 40 : 22)) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1)
+    const mine = M.clubOf(s, id)?.id === s.club, legs = mine ? load(s, id, now) : 0;
+    if (mine) (s.career.load ??= {})[id] = { minutes: legs + minutes, at: now };
+    const fatigue = mine ? (1 + Math.min(1, Math.max(0, legs + minutes - tiredAt(s)) / tiredAt(s))) * intensity(s).risk : 1;
+    const risk = fatigue * 0.011 * (0.5 + p.hidden.injuryProneness / 80) * (minutes / (isNBA(s) ? 40 : 22)) * (p.age > 31 ? 1.35 : 1) * (hurtBefore.has(id) ? 5 : 1)
       * (M.clubOf(s, id)?.id === s.club ? (1 - edge(s, 'physio')) * (1 - facility(s, 'medical') * 0.12) : 1);
     if (rng.chance(risk)) {
       const [, lo, hi, name] = rng.weighted(INJURIES, x => (hurtBefore.has(id) && x[0] === 45 ? 0 : x[0]));
@@ -127,7 +145,7 @@ export function develop(s: Season, share: number, rng: Rng) {
     const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
     const room = p.hidden.potential - before;
     const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
-    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) * (hasStyle(s, 'developer') ? 1.12 : 1) : 1;
+    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) * (hasStyle(s, 'developer') ? 1.12 : 1) * intensity(s).growth : 1;
     const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching : 0;
     const decline = p.age >= 31 ? (p.age - 30) * 0.8 : 0;
     for (const a of ATTRIBUTES) {
@@ -174,6 +192,7 @@ export function startOffseason(s: Season) {
   const awards = seasonAwards(s);
   k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place, ...awards });
   recordSeason(s);
+  releaseCover(s);
   // The places go to the clubs whether or not the coach kept his job.
   const earned = qualify(s), europe = e.fired ? undefined : earned;
   const tax = isNBA(s) && !e.fired ? luxuryTax(s) : 0;
@@ -230,7 +249,7 @@ export function startOffseason(s: Season) {
   s.world.freeAgents.length = Math.min(s.world.freeAgents.length, Math.max(80, clubs * 3));
 
   // Contracts run down.
-  k.injuries = {}; k.refused = [];
+  k.injuries = {}; k.load = {}; k.refused = [];
   for (const c of s.world.clubs) for (const p of [...c.players]) {
     const con = e.contracts[p.id];
     if (--con.years > 0) continue;
@@ -240,6 +259,7 @@ export function startOffseason(s: Season) {
     else M.move(s, p.id, undefined);
   }
 
+  triggerClauses(s, rng);
   summerMorale(s);
   delete k.press;
   academySummer(s, rng);

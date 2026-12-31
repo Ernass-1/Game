@@ -1,5 +1,6 @@
 // Negotiations: clubs and players take a few days to answer, rivals bid against you, and either side can counter.
 import { askingFactor } from './coach.ts';
+import { cityDraw } from './extras.ts';
 import { Rng } from './rng.ts';
 import { isNBA, salaryCap, room } from './cap.ts';
 import { morale } from './morale.ts';
@@ -10,7 +11,7 @@ import { today, DAY } from './clock.ts';
 import type { Season } from './season.ts';
 import type { Player } from './types.ts';
 
-export interface Terms { salary: number; years: number; role: M.Role; bonus?: number; signing?: number; nba?: boolean }
+export interface Terms { salary: number; years: number; role: M.Role; bonus?: number; signing?: number; nba?: boolean; option?: boolean; release?: number }
 export interface Rival { club: string; fee: number; salary: number; years: number }
 export type TalkKind = 'sign'|'buy'|'renew'|'loan'|'loanOut'|'sale'|'trade';
 export interface Talk {
@@ -53,10 +54,15 @@ function lengthFactor(p: Player, years: number) {
 /** What he would sign for: the salary for this role and length. */
 export function demand(s: Season, p: Player, role: M.Role, years: number, nba = D.wantsNba(p)) {
   const exit = D.wantsNba(p) && !nba ? 1.15 : nba ? 0.95 : 1;
-  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s));
+  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s) * (1 - cityDraw(s.world.clubs.find(c => c.id === s.club)!) * 0.04));
 }
 /** An offer as yearly money: a playoff bonus is not certain, a signing fee is spread over the deal. */
-export const worth = (t: Terms) => t.salary + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years;
+export const worth = (t: Terms) => (t.salary + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years) * clauses(t);
+/** A release clause is a way out, which he likes; a club option ties him down, which he does not. */
+function clauses(t: Terms) {
+  const times = t.release ? t.release / t.salary : 0;
+  return (t.option ? 0.96 : 1) * (!times ? 1 : times <= 3.5 ? 1.07 : times <= 5.5 ? 1.04 : 1.02);
+}
 
 /** The price his club has in mind. Stars cost well over the buyout estimate. */
 export function price(s: Season, id: string) {
@@ -99,6 +105,7 @@ function badTerms(p: Player, t: Terms): string | undefined {
   if (!Number.isInteger(t.years) || t.years < 1 || t.years > MAX_YEARS) return `Contracts run from 1 to ${MAX_YEARS} years.`;
   if (t.years > maxYears(p)) return `At ${p.age} he can sign for ${maxYears(p)} years at most.`;
   if ((t.bonus ?? 0) < 0 || (t.bonus ?? 0) > t.salary * 0.5) return 'The playoff bonus can be at most half the salary.';
+  if (t.release !== undefined && (t.release < t.salary * 2 || t.release > t.salary * 10)) return 'A release clause must be two to ten seasons of salary.';
   if ((t.signing ?? 0) < 0 || (t.signing ?? 0) > t.salary * 2) return 'The signing fee can be at most two seasons of salary.';
 }
 
@@ -269,7 +276,7 @@ function sellerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
 /** How much a player likes an offer beyond the money in it. */
 function pull(s: Season, p: Player, clubId: string) {
   const c = s.world.clubs.find(x => x.id === clubId)!;
-  return 1 + (c.strength - 73) * 0.012 * (0.5 + p.hidden.ambition / 100);
+  return 1 + (c.strength - 73) * 0.012 * (0.5 + p.hidden.ambition / 100) + cityDraw(c) * 0.05;
 }
 
 function playerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
@@ -286,7 +293,7 @@ function playerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
   if (t.tries >= MAX_TRIES) return close(t, `${p.name} has ended the talks.`, s);
   const ratio = Math.max(1, best ? best.score * 1.02 : 1);
   const years = t.tries > 1 || Math.abs(terms.years - wantedYears(p)) < 2 ? terms.years : wantedYears(p);
-  const salary = round10(Math.max(0, demand(s, p, terms.role, years, !!terms.nba) * ratio - (terms.bonus ?? 0) * 0.6 - (terms.signing ?? 0) / years));
+  const salary = round10(Math.max(0, demand(s, p, terms.role, years, !!terms.nba) * ratio / clauses(terms) - (terms.bonus ?? 0) * 0.6 - (terms.signing ?? 0) / years));
   t.want = { ...terms, years, salary }; t.stage = 'counter';
   t.note = best && best.score >= mine
     ? `${p.name} has a better offer from ${clubName(s, best.r.club)}. He wants ${M.money(salary)} for ${years} year${years > 1 ? 's' : ''}.`
