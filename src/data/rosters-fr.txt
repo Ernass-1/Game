@@ -1,11 +1,22 @@
 # @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
 @fmon|Monaco Roca Team|RCA|Monaco|#c8102e|68|ec
 Yssam Mougalla|SG|192|19|60
+Juhan Begaren|SF|198|23|72
+Nikola Mirotik|PF|202|27|71
+Vito Browne|SF|199|23|70
 @fman|Le Mans Sarthe|SRT|Le Mans|#f57c00|66|ec
 Mose Woods|SF|203|27|72|s
 TaShaun Thomas|PF|203|33|70|r
 Afeny Cognat|PG|188|18|57
 TaDarious Lockett|SG|193|28|69
+Bastien Grashof|PG|186|24|70
+Swann Pendah|SF|201|24|69
+Jordan Kingg|SG|192|28|68
+Melvin Ajinsa|PF|208|23|67
+Carlos Stuart|PG|191|28|66
+Ugo Doumbya|SG|192|27|65
+Lucas Dufeau|SF|204|24|65
+Wilfried Yeguette|C|215|26|64
 @fbrg|Bourg Bresse Eagles|BRS|Bourg-en-Bresse|#d32f2f|68|ec
 Trey Woodberry|SG|192|26|72|s
 Keith Jordon|PF|203|27|70|r
@@ -13,6 +24,12 @@ Nathan Solyman|SF|202|17|62
 Darion Adams|SG|191|30|73|s
 Kevin Kokila|C|207|29|70|r
 Gerald Ayayi|SG|196|25|70|d
+Hugo Robinau|PG|189|21|72
+Lionel Gaudou|SF|202|24|71
+Assemian Moulary|PG|184|25|70
+Adrian Nelsen|PF|203|31|69
+Kadin Shedrik|C|215|25|68
+Tyrese Samuels|SF|204|26|67
 @fnan|Nanterre Suburbs|NTR|Nanterre|#2e7d32|65|cl
 Desi Rodriguez|SF|198|30|70|s
 Lucas Dussoulier|SG|196|30|66|s

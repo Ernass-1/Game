@@ -1,8 +1,28 @@
 # @id|name|short|city|colour|level of fillers|flags. Players: Name|position|height|age|level|style. Estimates.
 @hari|Thessaloniki Gods|ARS|Thessaloniki|#fdd835|68|ec
+Vasilis Toliopulos|PG|187|24|72
+Kostas Antetokoumbo|C|212|26|71
+Vasilis Charalambopoulos|SF|203|25|70
+Elijah Mitrou-Lang|SG|197|25|69
+Adam Mokaka|PG|185|33|68
+Jeremiah Robinson-Early|PF|208|27|67
+Matt Morgen|SG|193|32|67
+Nenad Dimitrievic|PG|183|25|66
+EJ Lidel|SF|199|30|65
+Khem Burch|C|212|21|64
 @hpao|Thessaloniki Eagles|PTH|Thessaloniki|#111111|69|ec
 Trevor Hudgens|PG|183|27|73|s
 Nate Renfroe|PF|201|31|70|d
+Nasos Bazinis|SG|198|26|73
+Cedi Osmani|SF|202|32|72
+Naz Mitrou-Lang|PG|192|30|71
+Ben Moor|SF|198|24|70
+Marcus Fostar|SG|194|21|69
+Raiquan Grey|PF|205|22|68
+Nick Calatheas|PG|189|25|68
+Kyle Alexandre|C|215|26|67
+Clifford Omoruji|C|213|24|66
+Breein Tyrie|SG|190|31|65
 @haek|Athens Yellow Eagles|AYE|Athens|#f9a825|69|cl
 Frank Bartley IV|SG|188|32|72|s
 Dimitris Flionas|PG|189|27|69|d
