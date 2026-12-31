@@ -36,3 +36,15 @@ test('bad files are rejected with a line number', () => {
   }
   assert.equal(parseNames('hello', d).pack, undefined);
 });
+
+test('the in-game editor changes only what was typed, and undoes itself', async () => {
+  const { editNames } = await import('../src/engine/names.ts');
+  const data = (await import('../src/data/database.json', { with: { type: 'json' } })).default as any;
+  const c = data.clubs[0], p = c.players[0], other = data.clubs[1];
+  const club = { id: c.id, name: c.name, short: c.short, color: c.color };
+  const edited = editNames(data, undefined, { club: { ...club, name: 'My Club' }, players: { [p.id]: 'My Player' } });
+  assert.equal(edited.pack!.clubs[c.id].name, 'My Club');
+  assert.equal(edited.pack!.players[p.id], 'My Player');
+  assert.ok(editNames(data, undefined, { club: { ...club, short: other.short }, players: {} }).error);
+  assert.equal(editNames(data, edited.pack, { club, players: { [p.id]: '' } }).pack, undefined);
+});

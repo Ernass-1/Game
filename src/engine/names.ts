@@ -92,3 +92,30 @@ export function renameSeason(s: Season, base: Database, pack?: NamePack, last?: 
   for (const [id, t] of Object.entries(s.career.totals)) t.name = players.get(id) ?? t.name;
   for (const team of last?.teams ?? []) for (const l of team.lines) l.name = players.get(l.id) ?? l.name;
 }
+
+/** What was typed into the in-game editor for one club (or for the free agents). Blank means the default name. */
+export interface Edit { club?: { id: string; name: string; short: string; color: string }; players: Record<string, string> }
+
+/** Folds an edit into the name pack, keeping only what differs from the database. */
+export function editNames(base: Database, pack: NamePack | undefined, edit: Edit): { pack?: NamePack; error?: string } {
+  const next: NamePack = structuredClone(pack ?? { clubs: {}, players: {} });
+  const names = new Map([...base.clubs.flatMap(c => c.players), ...base.freeAgents].map(p => [p.id, p.name]));
+  for (const [id, typed] of Object.entries(edit.players)) {
+    const name = typed.trim();
+    if (!names.has(id)) continue;
+    if (name.length > 40) return { error: 'A name can be 40 characters at most.' };
+    if (!name || name === names.get(id)) delete next.players[id]; else next.players[id] = name;
+  }
+  if (edit.club) {
+    const c = base.clubs.find(x => x.id === edit.club!.id)!;
+    const name = edit.club.name.trim() || c.name, short = edit.club.short.trim() || c.short, color = edit.club.color || c.color;
+    if (name.length > 40) return { error: 'A name can be 40 characters at most.' };
+    if (short.length > 4) return { error: 'A short name can be 4 characters at most.' };
+    const clash = namedDatabase(base, pack).clubs.find(x => x.id !== c.id && x.short.toLowerCase() === short.toLowerCase());
+    if (clash) return { error: `${clash.name} already uses the short name ${clash.short}.` };
+    if (name === c.name && short === c.short && color === c.color) delete next.clubs[c.id];
+    else next.clubs[c.id] = { name, short, color };
+  }
+  const empty = !next.league && !Object.keys(next.clubs).length && !Object.keys(next.players).length;
+  return { pack: empty ? undefined : next };
+}

@@ -590,6 +590,27 @@ function finances(s: Season) {
     <h2>Money</h2><div class="card">Cash: <b class="${e.cash < 0 ? 'warn' : ''}">${M.money(e.cash)}</b><br>Salaries: <b>${M.money(M.payroll(s))}</b> of ${M.money(e.salaryBudget)} budget${T.pledged(s, '').salary ? `<br>Offered in open talks: ${M.money(T.pledged(s, '').salary)}` : ''}${isNBA(s) ? `<br>Salary cap: ${M.money(salaryCap(s))}<br>Luxury tax from: ${M.money(taxLine(s))}${luxuryTax(s) ? `<br><b class="warn">Tax due: ${M.money(luxuryTax(s))}</b>` : ''}<br>Mid-level exception: ${midLevelLeft(s) ? M.money(midLevel(s)) : 'used'}` : ''}</div>`;
 }
 
+// The club open in the name editor; 'fa' is the free agents.
+let editing = '';
+function editor() {
+  const clubs = [...db.clubs].sort((a, b) => a.name.localeCompare(b.name));
+  editing ||= season?.club ?? clubs[0].id;
+  const c = db.clubs.find(x => x.id === editing), players = c ? c.players : db.freeAgents;
+  const option = (id: string, label: string) => `<option value="${id}"${id === editing ? ' selected' : ''}>${esc(label)}</option>`;
+  return `<h2>Edit names</h2><div class="card"><label>Club<select id="edit-club">${clubs.map(x => option(x.id, x.name)).join('')}${option('fa', 'Free agents')}</select></label>`
+    + (c ? `<div class="grid"><label>Club name<input type="text" id="edit-name" maxlength="40" value="${esc(c.name)}"></label>`
+      + `<label>Short name<input type="text" id="edit-short" maxlength="4" value="${esc(c.short)}"></label>`
+      + `<label>Colour<input type="color" id="edit-color" value="${esc(c.color)}"></label></div>` : '')
+    + `<div class="grid">${players.map(p => `<label>${p.pos}, ${p.age}<input type="text" data-name="${p.id}" maxlength="40" value="${esc(p.name)}"></label>`).join('')}</div>`
+    + `<button data-act="saveNames">Save names</button></div>`;
+}
+function saveNames() {
+  const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+  const players = Object.fromEntries([...document.querySelectorAll<HTMLInputElement>('input[data-name]')].map(i => [i.dataset.name!, i.value]));
+  const r = N.editNames(base, pack, { club: editing === 'fa' ? undefined : { id: editing, name: value('edit-name'), short: value('edit-short'), color: value('edit-color') }, players });
+  nameNote = [r.error ?? (setNames(r.pack) ? 'Names saved.' : 'Saved for now, but this device could not store them.')];
+}
+
 function names() {
   return `<button class="ghost" data-act="closeNames">← Back</button><h2>Custom names</h2>
     <p>Rename the league, clubs and players. Copy the template into a spreadsheet, change the names, keep the ids, and import it. Lines you delete keep their default names.</p>`
@@ -598,7 +619,7 @@ function names() {
     <label>Import a CSV file<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain"></label>
     <label>Or paste it here<textarea id="paste" rows="8" spellcheck="false" placeholder="type,id,name,short,color"></textarea></label>
     <button data-act="import">Import pasted names</button>`
-    + (pack ? `<button class="ghost" data-act="defaults">Restore default names</button>` : '');
+    + (pack ? `<button class="ghost" data-act="defaults">Restore default names</button>` : '') + editor();
 }
 
 let coach: ReturnType<typeof liveMatch>, draft: Set<string> | undefined, liveNote = '';
@@ -968,6 +989,7 @@ app.addEventListener('click', e => {
   if (act === 'names' || act === 'closeNames') { naming = act === 'names'; nameNote = []; render(); scrollTo(0, 0); return; }
   if (act === 'import') { importText((document.getElementById('paste') as HTMLTextAreaElement).value); return; }
   if (act === 'defaults') { setNames(undefined); nameNote = ['Default names restored.']; render(); return; }
+  if (act === 'saveNames') { saveNames(); render(); scrollTo(0, 0); return; }
   if (act === 'copy') {
     const template = N.exportNames(N.namedDatabase(base, pack));
     const manual = () => { const box = document.getElementById('paste') as HTMLTextAreaElement; box.value = template; box.select(); };
@@ -1040,6 +1062,7 @@ app.addEventListener('change', e => {
     render(); return;
   }
   if (el.id === 'league') { pickLeague = el.value; pickSearch = ''; newPicker(); render(); return; }
+  if (el.id === 'edit-club') { editing = el.value; nameNote = []; render(); return; }
   if (el.id === 'file') {
     const f = el.files?.[0];
     if (f && f.size > N.MAX_SIZE) { nameNote = ['The file is too large.']; render(); }
