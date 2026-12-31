@@ -1,0 +1,12 @@
+# Fictional clubs: id|name|short|city|colour|level. Squads are invented by scripts/make-database.ts.
+@pwar|Warsaw Legionaries|WLG|Warsaw|#2e7d32|58
+@pszc|Szczecin Wolves|SZW|Szczecin|#283593|63
+@psop|Sopot Trefoil|STR|Sopot|#f9a825|61
+@pwlo|Włocławek Anchors|WLA|Włocławek|#0277bd|59
+@pzie|Zielona Góra Vintners|ZGV|Zielona Góra|#558b2f|64
+@post|Ostrów Steelmen|OSS|Ostrów Wielkopolski|#546e7a|62
+@ptor|Toruń Gingerbreads|TGB|Toruń|#8d3b12|60
+@pgdy|Gdynia Harbour|GDH|Gdynia|#00695c|58
+@plub|Lublin Goats|LBG|Lublin|#b71c1c|63
+@pslu|Słupsk Black Panthers|SBP|Słupsk|#212121|61
+@psta|Stargard Spartans|SGS|Stargard|#4527a0|59

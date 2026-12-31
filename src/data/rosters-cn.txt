@@ -1,0 +1,13 @@
+# Fictional clubs: id|name|short|city|colour|level. Squads are invented by scripts/make-database.ts.
+@clia|Liaoning Jaguars|LNJ|Shenyang|#0d47a1|61
+@cgud|Guangdong Southern Cats|GDC|Dongguan|#c62828|66
+@czhe|Zhejiang Pride|ZJP|Hangzhou|#00838f|64
+@cbei|Beijing Mallards|BJM|Beijing|#2e7d32|62
+@csha|Shanghai Marlins|SHM|Shanghai|#1565c0|67
+@cxin|Xinjiang Sky Hawks|XJH|Ürümqi|#ad1457|65
+@cshe|Shenzhen Prowlers|SZP|Shenzhen|#4527a0|63
+@csdn|Shandong Express|SDE|Jinan|#ef6c00|61
+@cgzh|Guangzhou Dragons|GZD|Guangzhou|#b71c1c|66
+@csxi|Shanxi Iron Wolves|SXW|Taiyuan|#546e7a|64
+@cjil|Jilin Frost|JLF|Changchun|#0277bd|62
+@cnan|Nanjing River Kings|NRK|Nanjing|#6a1b9a|67

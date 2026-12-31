@@ -32,6 +32,6 @@ test('a Spanish club in the continental league plays both', () => {
   assert.ok(s.lt!.games.filter(g => g.home === 'mad' || g.away === 'mad').length >= 34);
 });
 
-test('other careers still have the Lithuanian league', () => {
-  assert.equal(newSeason(d, 'hap', 1).nation, 'lt');
+test('a club plays in its own country’s league', () => {
+  assert.equal(newSeason(d, 'hap', 1).nation, 'il');
 });

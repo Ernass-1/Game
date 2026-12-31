@@ -1,0 +1,9 @@
+# Fictional clubs: id|name|short|city|colour|level. Squads are invented by scripts/make-database.ts.
+@igal|Upper Galilee Stags|UGS|Kiryat Shmona|#c62828|60
+@igil|Gilboa Hillmen|GBH|Gilboa|#6a1b9a|65
+@iher|Herzliya Sharks|HZS|Herzliya|#1565c0|63
+@iris|Rishon Orange Lions|RSL|Rishon LeZion|#ef6c00|61
+@ines|Ness Ziona Rams|NZR|Ness Ziona|#2e7d32|66
+@ibee|Beer Sheva Camels|BSH|Beer Sheva|#8d6e63|64
+@inet|Netanya Waves|NTW|Netanya|#00838f|62
+@ieil|Eilat Red Sea|ERS|Eilat|#ad1457|60

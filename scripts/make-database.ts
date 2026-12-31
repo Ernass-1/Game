@@ -144,6 +144,35 @@ for (const [i, key] of ['fr','gr','tr','it','adr','de','ec','cl','nba'].entries(
     out.push({ id, name, short, city, color, strength: strengthOf(players), players, noEL: true, ...(key !== 'ec' && key !== 'cl' && { nat: key as Club['nat'] }), ...((flag === 'ec' || key === 'ec') && { ec: true }), ...((flag === 'cl' || key === 'cl') && { cl: true }), ...(conf && { conf: conf as Club['conf'] }) });
   }
 }
+// Leagues outside Europe's core, added later: their own name pools and generators, so nothing above changes.
+const later: Record<string, [string, string]> = {
+  il: ['Noam Itay Omer Yuval Tomer Guy Roi Idan Amit Nadav Yam Ido Gal Tal Oren Lior Shahar Eitan Raz Matan Or Ben Yotam Ariel', 'Cohen Levi Mizrahi Peretz Biton Avraham Friedman Azulay Katz Dahan Amar Gabay Shapira Golan Segal Ben-David Ohana Malka Hadad Yosef Barak Sasson Nissim Ashkenazi'],
+  pl: ['Jakub Kacper Szymon Filip Michał Mateusz Bartosz Piotr Tomasz Paweł Łukasz Kamil Adrian Dawid Marcin Krzysztof Igor Wojciech Maciej Patryk Oskar Damian Rafał Sebastian', 'Nowak Kowalski Wiśniewski Wójcik Kowalczyk Kamiński Lewandowski Zieliński Szymański Woźniak Dąbrowski Kozłowski Mazur Jankowski Krawczyk Piotrowski Grabowski Pawłowski Michalski Król Wieczorek Jabłoński Wróbel Olszewski'],
+  au: ['Jack Lachlan Cooper Mitchell Riley Angus Flynn Hamish Callum Nathan Kane Brody Jye Tom Sam Josh Darcy Hunter Zac Beau Ethan Liam Harrison Keanu', 'Kelly Walsh Murphy Campbell Ryan O’Brien Fraser Mackay Sutherland Hayes Doyle Nicholls Pearce Dawson Harvey Gleeson Cameron Reid Fletcher Barlow Tait Kingsley Ngata Parata'],
+  jp: ['Haruto Yuto Sota Riku Yuki Kaito Ren Daiki Shota Takumi Kenta Ryo Naoki Hayato Tsubasa Kazuki Shun Yusei Koki Tomoya Masaya Ryusei Itsuki Sora', 'Sato Suzuki Takahashi Tanaka Watanabe Ito Yamamoto Nakamura Kobayashi Kato Yoshida Yamada Sasaki Matsumoto Inoue Kimura Hayashi Shimizu Mori Ikeda Hashimoto Ishikawa Ogawa Fujita'],
+  cn: ['Wei Hao Jun Lei Tao Yang Bo Chen Peng Rui Zihan Yuhang Haoran Mingze Jiahui Zhenyu Xiang Kai Long Feng Qiang Yifan Zeyu Junjie', 'Wang Li Zhang Liu Chen Yang Huang Zhao Wu Zhou Xu Sun Ma Zhu Hu Guo He Gao Lin Luo Zheng Liang Xie Song'],
+};
+const importNames: [string, string] = ['Jaylen Deshawn Cameron Tyler Jordan Justin Aaron Donovan Elijah Quentin Terrence Rashad Keyon Dorian Amari Myles Zion Javon Kobe Lamar Nate Shaquan Trevon Wendell', 'Carter Brooks Ellison Ward Hayes Bryant Dawson Everett Franklin Gaines Harper Ingram Jefferson Lockett Maddox Nolan Odom Parks Quarles Ramsey Shelton Tillman Underwood Whitfield'];
+for (const [i, key] of Object.keys(later).entries()) {
+  const own = new Rng(9101 + i * 89), local = split(later[key]), imports = split(importNames);
+  for (const block of readFileSync(new URL(`../src/data/rosters-${key}.txt`, import.meta.url), 'utf8').split('\n').filter(l => l.trim() && !l.startsWith('#')).join('\n').split('@').slice(1)) {
+    const [id, name, short, city, color, fill] = block.trim().split('|');
+    const players: Player[] = [];
+    while (players.length < 12) {
+      const pos = (['PG','SG','SF','PF','C'] as const)[players.length % 5];
+      let full = '';
+      // Each squad has a few American imports, who are its better players.
+      const foreign = players.length % 4 === 0;
+      do { const pool = foreign ? imports : local; full = `${own.pick(pool[0])} ${own.pick(pool[1])}`; } while (used.has(full));
+      used.add(full);
+      players.push(make(own, `${id}-p${players.length + 1}`, [full, pos, String(own.int(...heights[pos])), String(own.int(19, 33)), String(Math.round(own.normal(Number(fill) + (foreign ? 6 : 0), 3)))]));
+    }
+    out.push({ id, name, short, city, color, strength: strengthOf(players), players, noEL: true, nat: key as Club['nat'] });
+  }
+}
+// Clubs already in the game that belong to one of these countries.
+const moved: Record<string, Club['nat']> = { hap:'il', mta:'il', xjer:'il', chol:'il', xwro:'pl' };
+for (const c of out) if (moved[c.id]) c.nat = moved[c.id];
 // Champions League entrants from the Spanish and Lithuanian lists.
 for (const c of out) if (['uni','ucm','bil','jov','ryt'].includes(c.id)) c.cl = true;
 const ids = out.map(c => c.id), shorts = out.map(c => c.short);

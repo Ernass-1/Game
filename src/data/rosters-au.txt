@@ -1,0 +1,11 @@
+# Fictional clubs: id|name|short|city|colour|level. Squads are invented by scripts/make-database.ts.
+@asyd|Sydney Crowns|SYC|Sydney|#6a1b9a|60
+@amel|Melbourne Union Blues|MUB|Melbourne|#0d47a1|65
+@asem|Southeast Firebirds|SEF|Melbourne|#2e7d32|63
+@aper|Perth Bobcats|PBC|Perth|#c62828|61
+@abri|Brisbane Rifles|BRR|Brisbane|#1565c0|66
+@aade|Adelaide Thirty-Sixes|A36|Adelaide|#283593|64
+@aill|Illawarra Eagles|ILE|Wollongong|#d32f2f|62
+@acai|Cairns Pythons|CPY|Cairns|#ef6c00|60
+@ahob|Hobart Jumping Ants|HJA|Hobart|#00695c|65
+@aauk|Auckland Breakwaters|AKB|Auckland|#212121|63

@@ -1,0 +1,13 @@
+# Fictional clubs: id|name|short|city|colour|level. Squads are invented by scripts/make-database.ts.
+@jchi|Chiba Rockets|CHR|Chiba|#c62828|58
+@joki|Okinawa Golden Crowns|OGC|Okinawa|#b8860b|63
+@juts|Utsunomiya Breakers|UTB|Utsunomiya|#f9a825|61
+@jtok|Tokyo Arks|TKA|Tokyo|#212121|59
+@jshi|Shibuya Sunbeams|SHS|Tokyo|#ef6c00|64
+@jkaw|Kawasaki Thunder|KWT|Kawasaki|#1565c0|62
+@jnag|Nagoya Diamond Fins|NDF|Nagoya|#c2185b|60
+@josa|Osaka Eagles|OSE|Osaka|#2e7d32|58
+@jhir|Hiroshima Fireflies|HRF|Hiroshima|#00695c|63
+@jmik|Mikawa Seahawks|MKS|Kariya|#0277bd|61
+@jsha|Shimane Wizards|SHW|Matsue|#4527a0|59
+@jgun|Gunma Cranes|GMC|Ota|#8d6e63|64

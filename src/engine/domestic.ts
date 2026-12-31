@@ -6,7 +6,7 @@ import type { Club } from './types.ts';
 export interface League { games: Game[]; stage: 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'; round: number; champion?: string; stats: Record<string, Totals> }
 export interface Cup { games: Game[]; champion?: string }
 
-export type Nation = 'lt'|'es'|'fr'|'gr'|'tr'|'it'|'adr'|'de'|'nba'|'int';
+export type Nation = 'lt'|'es'|'fr'|'gr'|'tr'|'it'|'adr'|'de'|'il'|'pl'|'au'|'jp'|'cn'|'nba'|'int';
 export const NATIONS: Record<Nation, { league: string; cup: string; label: string }> = {
   lt: { league: 'Lithuanian League', cup: "King's Cup", label: 'Lithuania' },
   es: { league: 'Spanish League', cup: 'Spanish Cup', label: 'Spain' },
@@ -16,6 +16,11 @@ export const NATIONS: Record<Nation, { league: string; cup: string; label: strin
   it: { league: 'Italian League', cup: 'Italian Cup', label: 'Italy' },
   adr: { league: 'Adriatic League', cup: 'Adriatic Super Cup', label: 'Adriatic' },
   de: { league: 'German League', cup: 'German Cup', label: 'Germany' },
+  il: { league: 'Israeli League', cup: 'Israeli Cup', label: 'Israel' },
+  pl: { league: 'Polish League', cup: 'Polish Cup', label: 'Poland' },
+  au: { league: 'Australian League', cup: 'Australian Cup', label: 'Australia' },
+  jp: { league: 'Japanese League', cup: "Emperor's Cup", label: 'Japan' },
+  cn: { league: 'Chinese League', cup: 'Chinese Cup', label: 'China' },
   // Clubs from countries with too few teams here for a league of their own play each other in this one.
   int: { league: 'International League', cup: 'International Cup', label: 'International' },
   nba: { league: 'NBA', cup: 'NBA Cup', label: 'NBA' },
