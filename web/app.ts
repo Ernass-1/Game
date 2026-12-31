@@ -27,11 +27,12 @@ import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
 import * as N from '../src/engine/names.ts';
 import type { Command, Talk, LiveView } from '../src/engine/match.ts';
+import * as K from '../src/engine/coach.ts';
 import { ROLES, roleFit, type Role } from '../src/engine/roles.ts';
 import { ATTRIBUTES, type Database, type MatchResult, type Player, type TeamResult, type Tactics } from '../src/engine/types.ts';
 
 const base = data as Database, KEY = 'bm-save-1', NAMES = 'bm-names-1';
-let pack: N.NamePack | undefined, db = base, screen: 'menu'|'clubs'|'game'|'save'|'load'|'settings' = 'menu', slotNote = '', naming = false, nameNote: string[] = [];
+let pack: N.NamePack | undefined, db = base, screen: 'menu'|'coach'|'clubs'|'game'|'save'|'load'|'settings' = 'menu', slotNote = '', naming = false, nameNote: string[] = [];
 try { const raw = localStorage.getItem(NAMES); if (raw) { pack = JSON.parse(raw); db = N.namedDatabase(base, pack); } } catch { /* use the default names */ }
 function setNames(next?: N.NamePack) {
   pack = next; db = N.namedDatabase(base, pack);
@@ -252,8 +253,18 @@ function draftView(s: Season) {
 }
 
 function history(s: Season) {
-  const k = s.career, view = current('past', ['seasons', 'awards', 'records']);
-  const top = seg('past', [['seasons', 'Seasons'], ['awards', 'Awards'], ['records', 'Records']]);
+  const k = s.career, view = current('past', ['seasons', 'awards', 'records', 'coach']);
+  const top = seg('past', [['seasons', 'Seasons'], ['awards', 'Awards'], ['records', 'Records'], ['coach', 'Coach']]);
+  if (view === 'coach') {
+    const c = k.coach, wins = k.history.reduce((t, h) => t + h.wins, 0), losses = k.history.reduce((t, h) => t + h.losses, 0);
+    const rows: [string, string][] = [
+      ...(c ? [['Name', c.name], ['Age', String(c.age + k.year - 2026)], ['Nationality', nationalities().find(n => n[0] === c.nat)?.[1] ?? 'Other'], ['Played', K.BACKGROUNDS[c.background].label], ['Speciality', K.STYLES[c.style].label]] as [string, string][] : []),
+      ['Reputation', `${k.reputation} of 99 · ${K.standing(k.reputation)}`], ['Seasons', String(k.history.length)], ['Record', `${wins}-${losses}`],
+      ['League titles', String(k.history.filter(h => h.champion === h.club).length)], ['Reputation limits', K.RULES[K.rulesOf(s)]],
+    ];
+    return top + scroll(rows.map(([t, v]) => `<tr><th>${t}</th><td style="white-space:normal">${esc(v)}</td></tr>`).join(''))
+      + (c ? `<p>${K.STYLES[c.style].text}</p>` : '') + `<p>Reputation rises when you meet the board's goal and win trophies, and falls when you miss it or get sacked. It decides which clubs hire you and how much players ask for.</p>`;
+  }
   if (view === 'awards') {
     const own = yourAwards(s);
     return top + (own.length ? `<h2>Your current players</h2>` + scroll(own.map(a => `<tr><th>${esc(a.name)}</th><td>${esc(a.award)}</td></tr>`).join('')) : '')
@@ -675,7 +686,8 @@ function menu() {
 const GEAR = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" stroke-width="3" stroke-linecap="butt" stroke-dasharray="3.53 3.54"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.5"/></svg>`;
 
 function settings() {
-  return `<div class="narrow"><button class="ghost back" data-act="menu">← Main menu</button><h1>Settings</h1><div class="card"><h2>Names</h2><p>Import your own club and player names.</p><button class="ghost" data-act="names">Custom names</button></div></div>`;
+  return `<div class="narrow"><button class="ghost back" data-act="menu">← Main menu</button><h1>Settings</h1><div class="card"><h2>Names</h2><p>Import your own club and player names.</p><button class="ghost" data-act="names">Custom names</button></div>`
+    + `<div class="card"><h2>Coach reputation</h2>${season ? rulesSelect(K.rulesOf(season)) + '<p>Applies to the career you are playing.</p>' : '<p>You choose this when you start a career.</p>'}</div></div>`;
 }
 
 /** The save and load screens: the same five slots, with different buttons. */
@@ -743,6 +755,31 @@ function tick() {
 
 /** The new career screen: choose a league, look a club over, then take the job. */
 let pickLeague = 'el', pickClub: string | undefined, pickSearch = '', preview: Season | undefined, pickSeed = 0;
+// The coach being set up for a new career.
+let profile: K.Coach = { name: '', age: 40, nat: 'lt', background: 'amateur', style: 'tactician' }, profileRules: K.Rules = 'always';
+const reputationOf = () => K.BACKGROUNDS[profile.background].reputation;
+const lockedFor = (c: Entry) => K.limitsStart(profileRules) && K.required(c, profile.nat) > reputationOf();
+/** A new career starts with the coach, on a list of clubs from his own country when there is one. */
+function newCoach() {
+  if (season?.career.coach) { profile = { ...season.career.coach }; profileRules = K.rulesOf(season); }
+  screen = 'coach'; newPicker();
+  pickLeague = profile.nat in NATIONS ? profile.nat : pickLeague;
+}
+const choices = (list: [string, string][], value: string) => list.map(([v, label]) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
+const rulesSelect = (value: K.Rules) => `<label>Reputation limits<select id="rules">${choices(Object.entries(K.RULES), value)}</select></label>`;
+const nationalities = (): [string, string][] => [...Object.entries(NATIONS).filter(([k]) => k !== 'int').map(([k, n]): [string, string] => [k, k === 'nba' ? 'United States' : n.label]), ['other', 'Other']];
+function coachScreen() {
+  const p = profile;
+  return `<div class="narrow"><button class="ghost back" data-act="menu">← Main menu</button><h1>Your coach</h1><div class="card"><div class="grid">`
+    + `<label>Name<input id="coach-name" maxlength="24" placeholder="Coach" value="${esc(p.name)}"></label>`
+    + `<label>Age<select id="coach-age">${choices(Array.from({ length: 41 }, (_, i): [string, string] => [String(25 + i), String(25 + i)]), String(p.age))}</select></label>`
+    + `<label>Nationality<select id="coach-nat">${choices(nationalities(), p.nat)}</select></label>`
+    + `<label>Playing career<select id="coach-background">${choices(Object.entries(K.BACKGROUNDS).map(([k, v]): [string, string] => [k, v.label]), p.background)}</select></label>`
+    + `<label>Speciality<select id="coach-style">${choices(Object.entries(K.STYLES).map(([k, v]): [string, string] => [k, v.label]), p.style)}</select></label>`
+    + rulesSelect(profileRules) + `</div>`
+    + `<p>Starting reputation: <b>${reputationOf()}</b> · ${K.standing(reputationOf())}. ${K.STYLES[p.style].text}</p>`
+    + `<button data-act="clubs">Choose your club</button></div></div>`;
+}
 const newPicker = () => { pickClub = undefined; preview = undefined; pickSearch = ''; pickSeed = (Math.random() * 2 ** 31) | 0; };
 type Entry = Database['clubs'][number];
 /** How good a squad is, on the same scale as the players: the average of its ten best. */
@@ -755,8 +792,8 @@ function leagues(): [string, string, Entry[]][] {
 function pickList() {
   const q = pickSearch.trim().toLowerCase();
   const found = q ? db.clubs.filter(c => playable(c) && `${c.name} ${c.city}`.toLowerCase().includes(q)) : (leagues().find(l => l[0] === pickLeague) ?? leagues()[0])[2];
-  const list = found.map(c => [c, squadRating(c)] as const).sort((a, b) => b[1] - a[1]);
-  return list.length ? list.map(([c, v]) => `<button class="ghost" data-club="${c.id}"${c.id === pickClub ? ' aria-pressed="true"' : ''}><span class="badge" style="background:${c.color}">${esc(c.short)}</span><span><b>${esc(c.name)}</b><small>${esc(c.city)}</small></span>${ratingChip(v)}</button>`).join('') : '<p>No club by that name.</p>';
+  const list = found.map(c => [c, squadRating(c)] as const).sort((a, b) => Number(lockedFor(a[0])) - Number(lockedFor(b[0])) || b[1] - a[1]);
+  return list.length ? list.map(([c, v]) => `<button class="ghost${lockedFor(c) ? ' locked' : ''}" data-club="${c.id}"${c.id === pickClub ? ' aria-pressed="true"' : ''}><span class="badge" style="background:${c.color}">${esc(c.short)}</span><span><b>${esc(c.name)}</b>${lockedFor(c) ? `<small>🔒 Needs reputation ${K.required(c, profile.nat)}</small>` : ''}<small>${esc(c.city)}</small></span>${ratingChip(v)}</button>`).join('') : '<p>No club by that name.</p>';
 }
 function pickPreview() {
   if (!pickClub) return '<div class="card"><p>Tap a club to see its squad, money and what the board expects.</p></div>';
@@ -768,11 +805,13 @@ function pickPreview() {
   return `<div class="card"><div class="who"><span class="badge" style="background:${c.color}">${esc(c.short)}</span><div><h3>${esc(c.name)}</h3><small>${esc(comps.join(' · '))}</small></div></div>`
     + `<div class="stats three"><div><b>${squadRating(c)}</b><small>Squad</small></div><div><b>${M.money(e.salaryBudget)}</b><small>Salary budget</small></div><div><b>${M.money(e.cash)}</b><small>Cash</small></div></div>`
     + `<p>Board goal: <b>${esc(M.GOALS[e.goal])}</b></p>`
-    + `<button data-start="1">Manage this club</button>`
+    + (lockedFor(c) ? `<p class="warn">🔒 This club wants a reputation of ${K.required(c, profile.nat)}. Yours is ${reputationOf()}.</p>`
+      : `<p>Expects reputation ${K.required(c, profile.nat)} · yours ${reputationOf()}</p><button data-start="1">Manage this club</button>`)
     + `<h2>Best players</h2>${best.map(p => `<div class="rating"><span>${esc(p.name)} <small>${p.pos}, ${p.age}</small></span>${ratingChip(overall(p))}</div>`).join('')}</div>`;
 }
 function picker() {
-  return `<button class="ghost back" data-act="menu">← Main menu</button><h1>Choose your club</h1>`
+  return `<button class="ghost back" data-act="coach">← Your coach</button><h1>Choose your club</h1>`
+    + `<p>Your reputation: <b>${reputationOf()}</b> · ${K.limitsStart(profileRules) ? 'locked clubs want a bigger name' : 'any club will take you'}</p>`
     + `<div class="pair"><select id="league" aria-label="League">${leagues().map(([key, name, list]) => `<option value="${key}"${key === pickLeague ? ' selected' : ''}>${esc(name)} (${list.length})</option>`).join('')}</select>`
     + `<input type="search" id="find" placeholder="Search all clubs" aria-label="Search all clubs" value="${esc(pickSearch)}"></div>`
     + `<div class="picker"><div class="picks">${pickList()}</div><div class="preview">${pickPreview()}</div></div>`;
@@ -789,6 +828,7 @@ function render() {
   if (screen === 'menu') { app.innerHTML = menu(); return; }
   if (screen === 'settings') { app.innerHTML = settings(); return; }
   if (screen === 'load' || (screen === 'save' && season)) { app.innerHTML = slotScreen(screen === 'save'); return; }
+  if (screen === 'coach') { app.innerHTML = coachScreen(); return; }
   if (screen === 'clubs' || !season) {
     app.innerHTML = picker();
     return;
@@ -830,9 +870,10 @@ app.addEventListener('click', e => {
   if (saveSlot) { if (b.textContent === 'Overwrite' && unsure()) return; b.disabled = true; void saveTo(Number(saveSlot)); return; }
   if (loadSlot) { if (season && unsure()) return; b.disabled = true; void loadFrom(Number(loadSlot)); return; }
   if (erase) { if (unsure()) return; Slots.remove(Number(erase)); slotNote = ''; render(); return; }
-  if (act === 'newgame') newPicker();
-  if (act === 'menu' || act === 'newgame' || act === 'resume' || act === 'save' || act === 'load' || act === 'settings') {
-    screen = act === 'menu' ? 'menu' : act === 'newgame' ? 'clubs' : act === 'resume' ? 'game' : act; slotNote = '';
+  if (act === 'newgame') { newCoach(); render(); scrollTo(0, 0); return; }
+  if (act === 'coach' || act === 'clubs') { screen = act; render(); scrollTo(0, 0); return; }
+  if (act === 'menu' || act === 'resume' || act === 'save' || act === 'load' || act === 'settings') {
+    screen = act === 'menu' ? 'menu' : act === 'resume' ? 'game' : act; slotNote = '';
     more = false; confirmQuit = false; open = undefined; flash = ''; render(); scrollTo(0, 0); return;
   }
   if (pick) {
@@ -891,11 +932,11 @@ app.addEventListener('click', e => {
   }
   if (who && season) { open = who; more = false; flash = ''; sub.player = T.talkFor(season, who) ? 'contract' : 'ratings'; offerRole = T.talkFor(season, who)?.want?.role ?? 'rotation'; offerYears = undefined; render(); scrollTo(0, 0); return; }
   if (to || act === 'back') { open = undefined; flash = ''; }
-  if (b.dataset.start && preview) { season = preview; preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; }
+  if (b.dataset.start && preview) { K.hire(preview, { ...profile, name: profile.name.trim() || 'Coach' }, profileRules); season = preview; preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; }
   else if (to) tab = to;
   else if (act === 'back') { render(); return; }
   else if (!season) return;
-  else if (act === 'restart') { screen = 'clubs'; newPicker(); scrollTo(0, 0);
+  else if (act === 'restart') { newCoach(); scrollTo(0, 0);
   } else if (act === 'offseason') { flash = ''; C.startOffseason(season); }
   else if (act === 'next') {
     if (T.talks(season).some(x => x.stage !== 'closed') && b.dataset.sure === undefined) { b.dataset.sure = ''; b.textContent = 'Tap again: unanswered talks will end'; return; }
@@ -932,12 +973,25 @@ app.addEventListener('click', e => {
 // Only the list is redrawn while typing, so the search box keeps the cursor.
 app.addEventListener('input', e => {
   const el = e.target as HTMLInputElement;
+  if (el.id === 'coach-name') { profile.name = el.value; return; }
   if (el.id !== 'find') return;
   pickSearch = el.value;
   document.querySelector('.picks')!.innerHTML = pickList();
 });
 app.addEventListener('change', e => {
   const el = e.target as HTMLInputElement;
+  if (el.id === 'rules') {
+    const rules = el.value as K.Rules;
+    if (screen === 'coach') profileRules = rules;
+    else if (season) { K.setRules(season, rules); save(); }
+    return;
+  }
+  if (el.id.startsWith('coach-') && el.id !== 'coach-name') {
+    const key = el.id.slice(6) as 'age'|'nat'|'background'|'style';
+    profile = { ...profile, [key]: key === 'age' ? Number(el.value) : el.value };
+    if (key === 'nat' && el.value in NATIONS) pickLeague = el.value;
+    render(); return;
+  }
   if (el.id === 'league') { pickLeague = el.value; pickSearch = ''; newPicker(); render(); return; }
   if (el.id === 'file') {
     const f = el.files?.[0];

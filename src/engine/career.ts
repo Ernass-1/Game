@@ -18,6 +18,7 @@ import { edge, staff } from './staff.ts';
 import type { Press } from './press.ts';
 import { academySummer, academyDeadline } from './academy.ts';
 import { seasonAwards, recordSeason, type SeasonLine, type Records } from './records.ts';
+import { jobOffers, patience, hasStyle, type Coach, type Rules } from './coach.ts';
 import { morale, moraleBoost, summerMorale, type Promise_ } from './morale.ts';
 import { ATTRIBUTES, type Attribute, type Club, type Player, type Position } from './types.ts';
 
@@ -36,6 +37,7 @@ export interface Career {
   hall: { name: string; games: number; pts: number }[];
   best?: { name: string; pts: number; year: number };
   reputation: number; baseline: Record<string, number>;
+  /** Who you are, and where your reputation matters. Missing in older careers. */ coach?: Coach; rules?: Rules;
   /** Dressing room. All missing in careers started before morale was added. */
   morale?: Record<string, number>; recent?: Record<string, number>; promises?: Record<string, Promise_>; talked?: Record<string, number>;
   /** Your youth players, and how much the club spends on them (0-2). */ academy?: Player[]; academyLevel?: number;
@@ -46,6 +48,7 @@ export interface Career {
 
 const squadLevel = (c: Club) => { const top = c.players.map(M.overall).sort((a, b) => b - a).slice(0, 10); return top.reduce((a, b) => a + b, 0) / top.length; };
 const clamp = (v: number) => Math.max(20, Math.min(99, Math.round(v)));
+const fame = (v: number) => Math.max(5, Math.min(99, Math.round(v)));
 
 export function startCareer(s: Season): Career {
   return { year: 2026, injuries: {}, training: 'balanced', plans: {}, history: [], totals: {}, hall: [], reputation: 40,
@@ -124,7 +127,7 @@ export function develop(s: Season, share: number, rng: Rng) {
     const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
     const room = p.hidden.potential - before;
     const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
-    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) : 1;
+    const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) * (hasStyle(s, 'developer') ? 1.12 : 1) : 1;
     const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching : 0;
     const decline = p.age >= 31 ? (p.age - 30) * 0.8 : 0;
     for (const a of ATTRIBUTES) {
@@ -184,8 +187,10 @@ export function startOffseason(s: Season) {
   const met = place <= e.goal || champion === s.club || (e.goal === 1 && place <= 4);
   const extra = lt ? 0 : (s.lt?.champion === s.club ? 8 : 0);
   const cupWin = s.cup?.champion === s.club ? 4 : 0, euro = s.ec?.champion === s.club ? 8 : s.cl?.champion === s.club ? 6 : 0;
-  k.reputation = clamp(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (champion === s.club ? 20 : 0) + extra + cupWin + euro));
+  const was = k.reputation;
+  k.reputation = fame(k.reputation + (e.fired ? -12 : (met ? 6 : -5) + (champion === s.club ? 20 : 0) + extra + cupWin + euro));
   k.report = [`${me.w}-${me.l}, place ${place}. Board goal (${M.GOALS[e.goal].toLowerCase()}): ${met ? 'met' : 'missed'}.`];
+  if (k.reputation !== was) k.report.push(`Your reputation ${k.reputation > was ? 'rose' : 'fell'} from ${was} to ${k.reputation}.`);
   if (!lt && s.lt?.champion === s.club) k.report.push(`You won the ${home(s).league}.`);
   if (cupWin) k.report.push(`You won the ${home(s).cup}.`);
   if (euro) k.report.push(`You won the ${s.ec?.champion === s.club ? 'EuroCup' : 'Champions League'}.`);
@@ -251,10 +256,7 @@ export function startOffseason(s: Season) {
   makeBid(s, rng, 0.7);
   startDraft(s);
   M.fixLineup(s);
-  const strength = s.world.clubs.find(c => c.id === s.club)!.strength;
-  k.offers = s.world.clubs.filter(c => c.id !== s.club && playable(c) && (e.fired ? c.strength <= strength : c.strength > strength && c.strength <= 58 + k.reputation * 0.3))
-    .sort((a, b) => (e.fired ? b.strength - a.strength : a.strength - b.strength)).slice(0, 3).map(c => c.id);
-  if (e.fired && !k.offers.length) k.offers = [...s.world.clubs].filter(c => c.id !== s.club && playable(c)).sort((a, b) => a.strength - b.strength).slice(0, 2).map(c => c.id);
+  k.offers = jobOffers(s);
 }
 
 export function takeJob(s: Season, clubId: string) {
@@ -269,6 +271,7 @@ export function takeJob(s: Season, clubId: string) {
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
   Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined, facilities: undefined });
+  e.confidence = patience(s);
   s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 

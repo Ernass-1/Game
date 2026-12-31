@@ -1,3 +1,4 @@
+import { hasStyle } from './coach.ts';
 import { isNBA } from './cap.ts';
 // How your players feel: playing time against what they expect, results, promises and leaders.
 import { overall, roster, findPlayer, type Role, type Reply } from './market.ts';
@@ -48,6 +49,7 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     else change += (68 - before) * 0.08 + 0.2;
     if (boss && boss.id !== p.id) change += bossMood >= 70 ? 0.3 : bossMood < UNHAPPY ? -0.6 : 0;
     change *= change < 0 ? 1 - calm : 1 + calm * 0.5;
+    if (hasStyle(s, 'motivator')) change = change < 0 ? change * 0.75 : change * 1.25 + 0.15;
     let now = before + change;
     const promise = promises[p.id];
     if (promise) {

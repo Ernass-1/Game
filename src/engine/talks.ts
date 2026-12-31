@@ -1,4 +1,5 @@
 // Negotiations: clubs and players take a few days to answer, rivals bid against you, and either side can counter.
+import { askingFactor } from './coach.ts';
 import { Rng } from './rng.ts';
 import { isNBA, salaryCap, room } from './cap.ts';
 import { morale } from './morale.ts';
@@ -52,7 +53,7 @@ function lengthFactor(p: Player, years: number) {
 /** What he would sign for: the salary for this role and length. */
 export function demand(s: Season, p: Player, role: M.Role, years: number, nba = D.wantsNba(p)) {
   const exit = D.wantsNba(p) && !nba ? 1.15 : nba ? 0.95 : 1;
-  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit);
+  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s));
 }
 /** An offer as yearly money: a playoff bonus is not certain, a signing fee is spread over the deal. */
 export const worth = (t: Terms) => t.salary + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years;

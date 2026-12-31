@@ -14,6 +14,7 @@ import type { Role } from './roles.ts';
 import { moraleAfterGame } from './morale.ts';
 import { recordGame } from './records.ts';
 import { pressAfterGame } from './press.ts';
+import { hasStyle } from './coach.ts';
 import { startCareer, matchSquad, injuriesAfterRound, type Career } from './career.ts';
 
 export type Stage = 'regular'|'playin'|'playoffs'|'semis'|'final'|'done'|'offseason';
@@ -227,7 +228,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
     if (!m) { const match = setup(s, g); while (!match.done) match.step(); m = match.result(); }
     g.hs = m.teams[0].score; g.as = m.teams[1].score;
     if (s.week) g.week ??= s.week;
-    if (isHome || isAway) { mine = m; learn(s.system ??= {}, s.tactics, edge(s, 'assistant')); }
+    if (isHome || isAway) { mine = m; learn(s.system ??= {}, s.tactics, edge(s, 'assistant') + (hasStyle(s, 'tactician') ? 0.35 : 0)); }
     for (const team of m.teams) for (const l of team.lines) {
       if (l.sec <= 0) continue;
       if (team.clubId === s.club && l.pts > (s.career.best?.pts ?? 0)) s.career.best = { name: l.name, pts: l.pts, year: s.career.year };
