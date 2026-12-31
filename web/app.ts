@@ -260,7 +260,7 @@ function history(s: Season) {
     const rows: [string, string][] = [
       ...(c ? [['Name', c.name], ['Age', String(c.age + k.year - 2026)], ['Nationality', nationalities().find(n => n[0] === c.nat)?.[1] ?? 'Other'], ['Played', K.BACKGROUNDS[c.background].label], ['Speciality', K.STYLES[c.style].label]] as [string, string][] : []),
       ['Reputation', `${k.reputation} of 99 · ${K.standing(k.reputation)}`], ['Seasons', String(k.history.length)], ['Record', `${wins}-${losses}`],
-      ['League titles', String(k.history.filter(h => h.champion === h.club).length)], ['Reputation limits', K.RULES[K.rulesOf(s)]],
+      ['League titles', String(k.history.filter(h => h.champion === h.club).length)],
     ];
     return top + scroll(rows.map(([t, v]) => `<tr><th>${t}</th><td style="white-space:normal">${esc(v)}</td></tr>`).join(''))
       + (c ? `<p>${K.STYLES[c.style].text}</p>` : '') + `<p>Reputation rises when you meet the board's goal and win trophies, and falls when you miss it or get sacked. It decides which clubs hire you and how much players ask for.</p>`;
@@ -687,7 +687,7 @@ const GEAR = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"
 
 function settings() {
   return `<div class="narrow"><button class="ghost back" data-act="menu">← Main menu</button><h1>Settings</h1><div class="card"><h2>Names</h2><p>Import your own club and player names.</p><button class="ghost" data-act="names">Custom names</button></div>`
-    + `<div class="card"><h2>Coach reputation</h2>${season ? rulesSelect(K.rulesOf(season)) + '<p>Applies to the career you are playing.</p>' : '<p>You choose this when you start a career.</p>'}</div></div>`;
+    + `<div class="card"><h2>Coach reputation</h2>${rulesSelect(currentRules()) + '<p>Where reputation locks clubs. Applies to your current career and new ones.</p>'}</div></div>`;
 }
 
 /** The save and load screens: the same five slots, with different buttons. */
@@ -757,11 +757,16 @@ function tick() {
 let pickLeague = 'el', pickClub: string | undefined, pickSearch = '', preview: Season | undefined, pickSeed = 0;
 // The coach being set up for a new career.
 let profile: K.Coach = { name: '', age: 40, nat: 'lt', background: 'amateur', style: 'tactician' }, profileRules: K.Rules = 'always';
+// Chosen in Settings, and kept for the careers you start later.
+const RULES_KEY = 'bm-rules';
+const savedRules = (): K.Rules => { try { const v = localStorage.getItem(RULES_KEY); if (v && v in K.RULES) return v as K.Rules; } catch { /* use the default */ } return 'always'; };
+const currentRules = () => (season ? K.rulesOf(season) : savedRules());
 const reputationOf = () => K.BACKGROUNDS[profile.background].reputation;
 const lockedFor = (c: Entry) => K.limitsStart(profileRules) && K.required(c, profile.nat) > reputationOf();
 /** A new career starts with the coach, on a list of clubs from his own country when there is one. */
 function newCoach() {
-  if (season?.career.coach) { profile = { ...season.career.coach }; profileRules = K.rulesOf(season); }
+  if (season?.career.coach) profile = { ...season.career.coach };
+  profileRules = currentRules();
   screen = 'coach'; newPicker();
   pickLeague = profile.nat in NATIONS ? profile.nat : pickLeague;
 }
@@ -775,8 +780,7 @@ function coachScreen() {
     + `<label>Age<select id="coach-age">${choices(Array.from({ length: 41 }, (_, i): [string, string] => [String(25 + i), String(25 + i)]), String(p.age))}</select></label>`
     + `<label>Nationality<select id="coach-nat">${choices(nationalities(), p.nat)}</select></label>`
     + `<label>Playing career<select id="coach-background">${choices(Object.entries(K.BACKGROUNDS).map(([k, v]): [string, string] => [k, v.label]), p.background)}</select></label>`
-    + `<label>Speciality<select id="coach-style">${choices(Object.entries(K.STYLES).map(([k, v]): [string, string] => [k, v.label]), p.style)}</select></label>`
-    + rulesSelect(profileRules) + `</div>`
+    + `<label>Speciality<select id="coach-style">${choices(Object.entries(K.STYLES).map(([k, v]): [string, string] => [k, v.label]), p.style)}</select></label></div>`
     + `<p>Starting reputation: <b>${reputationOf()}</b> · ${K.standing(reputationOf())}. ${K.STYLES[p.style].text}</p>`
     + `<button data-act="clubs">Choose your club</button></div></div>`;
 }
@@ -982,8 +986,8 @@ app.addEventListener('change', e => {
   const el = e.target as HTMLInputElement;
   if (el.id === 'rules') {
     const rules = el.value as K.Rules;
-    if (screen === 'coach') profileRules = rules;
-    else if (season) { K.setRules(season, rules); save(); }
+    try { localStorage.setItem(RULES_KEY, rules); } catch { /* it still applies to this career */ }
+    if (season) { K.setRules(season, rules); save(); }
     return;
   }
   if (el.id.startsWith('coach-') && el.id !== 'coach-name') {
