@@ -174,7 +174,8 @@ export function startOffseason(s: Season) {
   const awards = seasonAwards(s);
   k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place, ...awards });
   recordSeason(s);
-  const europe = e.fired ? undefined : qualify(s);
+  // The places go to the clubs whether or not the coach kept his job.
+  const earned = qualify(s), europe = e.fired ? undefined : earned;
   const tax = isNBA(s) && !e.fired ? luxuryTax(s) : 0;
   if (tax) M.book(s, 'Luxury tax', -tax);
 

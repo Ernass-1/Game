@@ -32,6 +32,7 @@ test('the league table hands out next season’s European places', () => {
   assert.equal(count, home.length);
   const best = order.filter(id => pool.some(c => c.id === id)).slice(0, count);
   assert.deepEqual(pool.filter(c => c.ec).map(c => c.id).sort(), best.sort());
+  s.economy.fired = false; // a sacking is not what this test is about
   C.startNextSeason(s, db);
   assert.ok(s.ec!.games.some(g => g.home === best[0] || g.away === best[0]));
 });

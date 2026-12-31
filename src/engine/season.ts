@@ -202,6 +202,7 @@ function setup(s: Season, g: Game): Match {
     aiStyle: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 4,
     ...((!s.live || (s.live.v ?? 0) >= 4) && s.plan && { homePlan: isHome ? s.plan : undefined, awayPlan: isAway ? s.plan : undefined }),
     aiPress: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 3,
+    noBreaks: (isHome || isAway) && !!s.live && (s.live.v ?? 0) < 6,
     ai: s.live && !s.live.v && (isHome || isAway) ? undefined : [!isHome, !isAway],
   });
 }

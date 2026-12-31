@@ -1,88 +1,150 @@
-// A top-down court for live games. It draws the last play: where the ten stood, who shot and where the ball went.
+// A top-down court for live games. One SVG is kept between screen redraws and animated frame by frame.
+import { choreograph, order, startAfter, type At, type Ball, type Beat, type CourtTeam, type Start } from './play.ts';
 import type { Event } from '../src/engine/types.ts';
+export type { CourtTeam } from './play.ts';
 
-export interface CourtPlayer { id: string; name: string; pos: string }
-export interface CourtTeam { color: string; five: CourtPlayer[] }
-type At = [number, number];
-
-const POS = ['PG', 'SG', 'SF', 'PF', 'C'];
-/** Where each position stands in the half court, measured out from the basket being attacked. */
-const SPOTS: At[] = [[-26, 0], [-19, -16], [-3, 20], [-11, 11], [-6, -8]];
-const RIM: At = [88.75, 25];
-/** Where the dots were last time, so they run from there. */
-let before = new Map<string, At>();
-export const resetCourt = () => { before = new Map(); };
-
-const hash = (text: string) => { let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-const css = ([x, y]: At) => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag: string, attrs: Record<string, string | number> = {}) => {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+};
 const initials = (name: string) => name.split(/\s+/).map(w => w[0]).slice(0, 2).join('');
+const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const halfLines = (x: number, d: 1|-1) => `<rect x="${d > 0 ? 0 : 75}" y="17" width="19" height="16"/><circle cx="${x + d * 19}" cy="25" r="6"/><path d="M${x} 3H${x + d * 14}A23.75 23.75 0 0 ${d > 0 ? 1 : 0} ${x + d * 14} 47H${x}"/><circle cx="${x + d * 5.25}" cy="25" r="0.9"/>`;
 
-function shotSpot(spot: string, seed: number): At {
-  const side = seed % 2 ? 1 : -1, t = (seed % 97) / 97;
-  if (spot === 'three') { const a = (t - 0.5) * 2.5; return [RIM[0] - 23.5 * Math.cos(a), RIM[1] + 22 * Math.sin(a)]; }
-  if (spot === 'mid') return [RIM[0] - 11 - t * 4, RIM[1] + side * (8 + t * 5)];
-  if (spot === 'post') return [RIM[0] - 4 - t * 3, RIM[1] + side * (7 + t * 2)];
-  return [RIM[0] - 2.5, RIM[1] + side * 2];
+let figure: HTMLElement | undefined, svg: SVGSVGElement, layer: SVGGElement, ball: SVGCircleElement, screenBar: SVGLineElement, ring: SVGCircleElement, tag: SVGTextElement;
+const dots = new Map<string, SVGGElement>();
+let pos: Record<string, At> = {}, ballAt: At = [47, 25], holder: Ball = [47, 25];
+let start: Start = 'tip', frame = 0, running = false, done: (() => void) | undefined;
+export let speed = 1;
+export const setSpeed = (v: number) => { speed = v; };
+export const animating = () => running;
+
+function build() {
+  figure = document.createElement('figure');
+  figure.className = 'court';
+  figure.innerHTML = `<svg viewBox="0 0 94 50" role="img" aria-label="Court"><rect class="floor" width="94" height="50"/><g class="lines"><rect x="0.3" y="0.3" width="93.4" height="49.4"/><path d="M47 0V50"/><circle cx="47" cy="25" r="6"/>${halfLines(0, 1)}${halfLines(94, -1)}</g></svg><figcaption></figcaption>`;
+  svg = figure.querySelector('svg')!;
+  ring = el('circle', { class: 'made', r: 3, opacity: 0 }) as SVGCircleElement;
+  screenBar = el('line', { class: 'screen', opacity: 0 }) as SVGLineElement;
+  layer = el('g') as SVGGElement;
+  ball = el('circle', { class: 'ball-dot', r: 1.2 }) as SVGCircleElement;
+  tag = el('text', { class: 'tag', x: 47, y: 4.6 }) as SVGTextElement;
+  svg.append(ring, screenBar, layer, ball, tag);
 }
 
-/** `plays` are the events of the latest step, oldest first. The home side attacks right until half time. */
-export function court(teams: [CourtTeam, CourtTeam], plays: Event[], half: 1|2, line: string): string {
-  const main = plays.find(e => e.act && e.act.k !== 'reb') ?? plays.find(e => e.act), act = main?.act;
-  const off: 0|1 = act?.off ?? 0, seed = hash(`${main?.period}:${main?.clock}:${main?.text}`);
-  const left = (off === 0) === (half === 2);
-  const flip = ([x, y]: At): At => (left ? [94 - x, y] : [x, y]);
-  const order = (t: CourtTeam) => [...t.five].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos));
-  const spot = new Map<string, At>();
-  const attackers = order(teams[off]), defenders = order(teams[1 - off]);
-  attackers.forEach((p, i) => {
-    const [dx, dy] = SPOTS[i], j = hash(p.id + seed);
-    spot.set(p.id, [RIM[0] + dx + (j % 7) - 3, Math.max(3, Math.min(47, RIM[1] + dy + (j % 5) - 2))]);
-  });
-  const shooter = act?.p && spot.has(act.p) ? act.p : undefined;
-  let target: At | undefined;
-  if (act && shooter && (act.k === 'score' || act.k === 'miss' || act.k === 'block')) target = shotSpot(act.spot!, seed);
-  if (act?.k === 'ft' && shooter) target = [RIM[0] - 19, RIM[1]];
-  if (target) spot.set(shooter!, target);
-  defenders.forEach((p, i) => {
-    const mark = attackers[i] && spot.get(attackers[i].id);
-    if (mark) spot.set(p.id, [mark[0] + (RIM[0] - mark[0]) * 0.28, mark[1] + (RIM[1] - mark[1]) * 0.28]);
-  });
-  // Whoever blocked or stole it is right on his man.
-  if (act?.o && act.k === 'block' && target) spot.set(act.o, [target[0] + 2.5, target[1] + 1]);
-  const rebound = plays.find(e => e.act?.k === 'reb')?.act;
-  if (rebound?.p && spot.has(rebound.p)) spot.set(rebound.p, [RIM[0] - 5, RIM[1] + (seed % 2 ? 4 : -4)]);
+/** Forgets the last game. */
+export function resetCourt() {
+  cancelAnimationFrame(frame); running = false; done = undefined;
+  figure = undefined; dots.clear(); pos = {}; ballAt = [47, 25]; holder = [47, 25]; start = 'tip';
+}
 
-  // Nobody stands on top of anybody: push close dots apart so all ten can be read.
-  const all = [...spot.values()];
-  for (let pass = 0; pass < 12; pass++) for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j], dx = b[0] - a[0] || 0.1, dy = b[1] - a[1] || (i % 2 ? 0.1 : -0.1), d = Math.hypot(dx, dy);
-    if (d >= 6) continue;
-    const move = (6 - d) / 2 / d;
-    spot.set([...spot.keys()][i], all[i] = [a[0] - dx * move, Math.max(3, Math.min(47, a[1] - dy * move))]);
-    spot.set([...spot.keys()][j], all[j] = [b[0] + dx * move, Math.max(3, Math.min(47, b[1] + dy * move))]);
+/** Two teams in nearly the same colour cannot be told apart, so the visitors change into white. */
+const clash = (a: string, b: string) => [1, 3, 5].reduce((t, i) => t + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)), 0) < 140;
+
+/** Puts a dot on the floor for each of the ten; substitutes come in from the sideline. */
+function line_up(teams: [CourtTeam, CourtTeam]) {
+  const here = new Set<string>();
+  teams.forEach((t, side) => order(t).forEach((p, i) => {
+    here.add(p.id);
+    if (dots.has(p.id)) return;
+    const white = side === 1 && clash(teams[0].color, t.color), g = el('g', { class: white ? 'dot white' : 'dot' }) as SVGGElement;
+    g.append(el('circle', { r: 2.5, fill: white ? '#eceae4' : t.color }), Object.assign(el('text', { y: 0.9 }), { textContent: initials(p.name) }),
+      Object.assign(el('text', { class: 'who', y: 5.4 }), { textContent: p.name.split(/\s+/).pop()! }));
+    layer.append(g); dots.set(p.id, g);
+    pos[p.id] ??= Object.keys(pos).length >= 10 ? [47, 48] : [side ? 52 + i * 5 : 42 - i * 5, side ? 30 : 20];
+  }));
+  for (const [id, g] of dots) if (!here.has(id)) { g.remove(); dots.delete(id); delete pos[id]; if (holder === id) holder = ballAt; }
+}
+
+function draw(at: Record<string, At>, b: At, lift = 0) {
+  for (const [id, g] of dots) if (at[id]) {
+    g.setAttribute('transform', `translate(${at[id][0].toFixed(2)},${at[id][1].toFixed(2)})`);
+    g.classList.toggle('lit', holder === id);
   }
-  const from = before;
-  before = new Map([...spot].map(([id, at]) => [id, flip(at)]));
-  const everyone = teams.flatMap(t => t.five.map(p => ({ t, p }))).sort((a, b) => Number(a.p.id === act?.p) - Number(b.p.id === act?.p));
-  const dots = everyone.map(({ t, p }) => {
-    const to = before.get(p.id);
-    if (!to) return '';
-    const lit = p.id === act?.p || p.id === act?.o || p.id === rebound?.p;
-    return `<g class="dot${lit ? ' lit' : ''}" style="--a:${css(from.get(p.id) ?? to)};--b:${css(to)}"><circle r="2.7" fill="${t.color}"/><text y="1">${initials(p.name)}</text>${p.id === act?.p ? `<text class="who" y="${to[1] > 42 ? -3.8 : 5.8}">${p.name.split(/\s+/).pop()}</text>` : ''}</g>`;
-  }).join('');
+  ball.setAttribute('cx', b[0].toFixed(2)); ball.setAttribute('cy', (b[1] - lift).toFixed(2)); ball.setAttribute('r', (1.2 + lift * 0.09).toFixed(2));
+}
+const beside = ([x, y]: At): At => [x + 2, y - 1.7];
+const where = (b: Ball, at: Record<string, At>): At => (typeof b === 'string' ? beside(at[b] ?? [47, 25]) : b);
 
-  // The ball: from the passer, to the man who finishes, to where it ends up.
-  const passer = act?.k === 'score' && act.o ? act.o : attackers[0]?.id;
-  const holder = shooter ?? attackers[0]?.id, hoop = flip(RIM);
-  const start = before.get(passer ?? ''), mid = before.get(holder ?? '');
-  let end = mid;
-  if (act?.k === 'score' || act?.k === 'ft') end = hoop;
-  else if (act?.k === 'miss') end = rebound?.p ? before.get(rebound.p) : [hoop[0] + (left ? 4 : -4), hoop[1] + 5];
-  else if ((act?.k === 'block' || act?.k === 'steal') && act.o) end = before.get(act.o);
-  const held = ([x, y]: At): At => (x === hoop[0] && y === hoop[1] ? [x, y] : [x + 2.3, y - 2]);
-  const ball = main && start && mid && end ? `<circle class="ball-dot" r="1.2" style="--a:${css(held(start))};--b:${css(held(mid))};--c:${css(held(end))}"/>` : '';
-  const flash = act?.k === 'score' ? `<circle class="made" cx="${hoop[0]}" cy="${hoop[1]}" r="3" stroke="${teams[off].color}"/>` : '';
+/** Shows the court in `slot` without moving anyone. */
+export function showCourt(slot: Element, teams: [CourtTeam, CourtTeam], caption: string) {
+  if (!figure) build();
+  if (!running) { line_up(teams); draw(pos, where(holder, pos)); }
+  figure!.querySelector('figcaption')!.textContent = caption;
+  slot.append(figure!);
+}
 
-  const halfLines = (x: number, d: 1|-1) => `<rect x="${d > 0 ? 0 : 75}" y="17" width="19" height="16"/><circle cx="${x + d * 19}" cy="25" r="6"/><path d="M${x} 3H${x + d * 14}A23.75 23.75 0 0 ${d > 0 ? 1 : 0} ${x + d * 14} 47H${x}"/><circle cx="${x + d * 5.25}" cy="25" r="0.9"/>`;
-  return `<figure class="court"><svg viewBox="0 0 94 50" role="img" aria-label="${line.replace(/"/g, '')}"><rect class="floor" width="94" height="50"/><g class="lines"><rect x="0.3" y="0.3" width="93.4" height="49.4"/><path d="M47 0V50"/><circle cx="47" cy="25" r="6"/>${halfLines(0, 1)}${halfLines(94, -1)}</g>${flash}${dots}${ball}</svg><figcaption>${line}</figcaption></figure>`;
+/** Runs the beats one after another, then calls `next`. */
+function run(beats: Beat[], next?: () => void) {
+  cancelAnimationFrame(frame);
+  done = next; running = true;
+  let i = 0, began = 0, from = { ...pos }, ballFrom = ballAt;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const apply = (beat: Beat) => {
+    holder = beat.ball;
+    tag.textContent = beat.tag ?? '';
+    if (beat.flash) { ring.setAttribute('cx', String(beat.flash[0])); ring.setAttribute('cy', String(beat.flash[1])); }
+    ring.setAttribute('opacity', beat.flash ? '1' : '0');
+  };
+  const tick = (time: number) => {
+    const beat = beats[i];
+    if (!beat) { running = false; const then = done; done = undefined; then?.(); return; }
+    if (!began) { began = time; apply(beat); }
+    const t = still ? 1 : Math.min(1, (time - began) * speed / beat.ms), e = ease(t);
+    const at: Record<string, At> = {};
+    for (const [id, to] of Object.entries(beat.to)) { const a = from[id] ?? to; at[id] = [a[0] + (to[0] - a[0]) * e, a[1] + (to[1] - a[1]) * e]; }
+    const target = where(beat.ball, at);
+    let b: At = [ballFrom[0] + (target[0] - ballFrom[0]) * e, ballFrom[1] + (target[1] - ballFrom[1]) * e];
+    // A dribbled ball bounces beside its man as he moves.
+    if (beat.dribble && typeof beat.ball === 'string') { const h = Math.abs(Math.sin((time - began) * speed / 95)); b = [b[0] + h * 0.9 - 0.4, b[1] + h * 1.8 - 0.7]; }
+    draw(at, b, beat.arc ? Math.sin(Math.PI * t) * 6 : 0);
+    const man = beat.screen ? at[beat.screen] : undefined;
+    screenBar.setAttribute('opacity', man ? '1' : '0');
+    if (man) for (const [k, v] of Object.entries({ x1: man[0] - 3, y1: man[1] - 2.6, x2: man[0] - 3, y2: man[1] + 2.6 })) screenBar.setAttribute(k, v.toFixed(2));
+    ballAt = b;
+    if (t >= 1 && (!still || time - began > 250 / speed)) { pos = { ...pos, ...at }; from = { ...pos }; ballFrom = b; began = 0; i++; }
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+}
+
+export interface Step { teams: [CourtTeam, CourtTeam]; plays: Event[]; half: 1|2 }
+
+function scene({ teams, plays, half }: Step): Beat[] {
+  const act = (plays.find(e => e.act && e.act.k !== 'reb') ?? plays.find(e => e.act))?.act;
+  const off: 0|1 = act?.off ?? 0;
+  // An offensive rebound keeps the ball in the half court.
+  const carried = typeof holder === 'string' && teams[off].five.some(p => p.id === holder);
+  const from: Start = start === 'rebound' && carried && pos[holder as string] && Math.abs(pos[holder as string][0] - ((off === 0) === (half === 2) ? 5 : 89)) < 30 ? 'side' : start;
+  return choreograph({ teams, plays, off, start: from, left: (off === 0) === (half === 2), pos, ball: ballAt });
+}
+
+/** Animates one step of the match. */
+export function playCourt(step: Step, next?: () => void) {
+  if (!figure) build();
+  // Anything still moving is finished at once, so nothing is left half way.
+  if (running) finishCourt();
+  line_up(step.teams);
+  const beats = scene(step);
+  start = startAfter(step.plays) ?? start;
+  run(beats, next);
+}
+
+/** Jumps to the end of the current movement. */
+export function finishCourt() {
+  cancelAnimationFrame(frame); running = false; done = undefined;
+  if (figure) { tag.textContent = ''; screenBar.setAttribute('opacity', '0'); ring.setAttribute('opacity', '0'); }
+}
+
+/** After skipping ahead, stands everyone where the last play ended. */
+export function skipCourt(step: Step) {
+  if (!figure) build();
+  finishCourt();
+  line_up(step.teams);
+  const beats = scene(step), last = beats.at(-1);
+  start = startAfter(step.plays) ?? start;
+  if (last) { pos = { ...pos, ...last.to }; holder = last.ball; ballAt = where(holder, pos); }
+  draw(pos, ballAt);
 }
