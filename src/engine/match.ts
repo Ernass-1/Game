@@ -1,3 +1,4 @@
+import { fits } from './fit.ts';
 import { nerve, NERVE_SWING } from './nerve.ts';
 import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
 import { Rng } from './rng.ts';
@@ -15,9 +16,9 @@ export const TUNE = {
   nba: { possession: 13.3, threes: 1.12, blocks: 1.3, floorFoul: 0.12, shootFoul: 1.17, turnover: 0.91, offReb: -0.07 },
 };
 type Shot = 'rim'|'post'|'mid'|'three';
-interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; liked?: Role; trait?: Trait; swing?: number }
+interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; liked?: Role; trait?: Trait; swing?: number; fit?: number }
 interface Side {
-  club: Club; tac: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
+  club: Club; tac: Tactics; /** The plan the squad's fit was last worked out for. */ fitFor?: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
   manual: boolean; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
   matchups: Record<string, string>; double: string; goTo: string; fouling: boolean;
 }
@@ -66,7 +67,7 @@ export interface Options { /** How well each side knows its choices; left out, i
   homeRoles?: Record<string, Role>; awayRoles?: Record<string, Role>;
   /** Which sides are run by a coach who calls timeouts and adjusts tactics during the game. */
   ai?: [boolean, boolean]; /** Computer coaches may press. */ aiPress?: boolean; /** Games saved part way by an older version have no fast breaks. */ noBreaks?: boolean;
-  /** A knockout game. */ big?: boolean; /** Games saved part way by an older version ignore nerves. */ noNerves?: boolean }
+  /** A knockout game. */ big?: boolean; /** Games saved part way by an older version ignore nerves. */ noNerves?: boolean; /** And how players fit the plan. */ noFit?: boolean }
 
 export function simulateMatch(homeClub: Club, awayClub: Club, opts: Options): MatchResult {
   const match = createMatch(homeClub, awayClub, opts);
@@ -87,7 +88,14 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
 
   const NATURAL = { usage: 1, pass: 1, three: 1, drive: 1, post: 1 };
   const spec = (x: P) => (x.role ? ROLES[x.role] : NATURAL);
-  const rate = (s: 0|1, x: P, a: Attribute) =>
+  /** Worked out again whenever the plan changes. */
+  const suit = (side: Side) => {
+    if (side.fitFor === side.tac) return;
+    side.fitFor = side.tac;
+    const value = opts.noFit ? [] : fits(side.squad.map(x => x.p), side.tac);
+    side.squad.forEach((x, i) => (x.fit = value[i] ?? 0));
+  };
+  const rate = (s: 0|1, x: P, a: Attribute) => (suit(sides[s]), x.fit!) +
     (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.role && x.role === x.liked ? 1 : 0) + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (x.swing && (opts.big || lateAndClose()) ? x.swing : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
   const lateAndClose = () => period >= 4 && clock < 300 && Math.abs(sides[0].score - sides[1].score) <= 8;
   const on = (s: 0|1) => sides[s].squad.filter(x => x.on);

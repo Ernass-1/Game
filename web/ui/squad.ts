@@ -1,4 +1,5 @@
 // The squad screen: line-up, tactics, roles, ratings and the youth academy.
+import { fits, demands } from '../../src/engine/fit.ts';
 import { settlingLeft } from '../../src/engine/settling.ts';
 import { listed, wantsOut } from '../../src/engine/morale.ts';
 import { chemistry, chemistryWord, pairs } from '../../src/engine/chemistry.ts';
@@ -33,6 +34,15 @@ export const PLANS: Partial<Record<keyof Tactics, [string, [string, string][]]>>
 };
 export const plan = (key: keyof Tactics) => select(key, PLANS[key]![0], PLANS[key]![1]);
 /** How well the team knows what it is being asked to play. */
+/** Who the chosen plan helps and who it hurts. */
+function fitView(s: Season, players: Player[]) {
+  const value = fits(players, s.tactics), list = (sign: number) => players.map((p, i) => [p, value[i]] as const).filter(x => x[1] * sign > 0)
+    .sort((a, b) => (b[1] - a[1]) * sign).slice(0, 5).map(([p, v]) => `${esc(p.name)} ${v > 0 ? '+' : ''}${v}`).join(', ') || 'nobody much';
+  return `<div class="card"><h2>Who fits this plan</h2>` + (demands(s.tactics).length
+    ? `<p><b>Suits:</b> ${list(1)}</p><p><b>Struggle:</b> ${list(-1)}</p><small>Added to their ratings in a match. A lesser player who suits the plan can outplay a better one who does not.</small>`
+    : `<p>With the plain choices everyone plays to his rating. Pick a style below and some will gain and others lose.</p>`) + `</div>`;
+}
+
 export function familiarity(s: Season) {
   const knows = s.system ?? {}, tac = s.tactics;
   const fresh = [...Sys.OFFENSE, ...Sys.DEFENSE].filter(c => Sys.known(knows, c, tac[c]) < 100)
@@ -85,7 +95,7 @@ export function team(s: Season, flash: string) {
   const away = D.loanedOut(s), youthTeam = !isNBA(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', ...(youthTeam ? ['academy'] : [])]);
   const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ...(youthTeam ? [['academy', 'Youth'] as [string, string]] : [])]);
   if (view === 'academy') return top + youthView(s, flash);
-  if (view === 'tactics') return top + planView(s) + `<div class="card"><h2>Game plan</h2><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">`
+  if (view === 'tactics') return top + planView(s) + fitView(s, players) + `<div class="card"><h2>Game plan</h2><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">`
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
