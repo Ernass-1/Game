@@ -1,3 +1,4 @@
+import { arrivals, record, played as settled } from './settling.ts';
 import { gameDate } from './calendar.ts';
 import { learn, type Knows } from './system.ts';
 import { edge } from './staff.ts';
@@ -68,6 +69,7 @@ export function newSeason(db: Database, club: string, seed: number): Season {
   startChampions(s);
   s.economy = startEconomy(s);
   s.career = startCareer(s);
+  record(s);
   openSeason(s);
   return s;
 }
@@ -92,6 +94,7 @@ export function upgradeSave(db: Database, old: any): Season {
   if (old.version === 1) { s.world = structuredClone(db); s.world.clubs = s.world.clubs.filter(inEL); s.economy = startEconomy(s); }
   s.version = 3;
   s.career = startCareer(s);
+  record(s);
   return s;
 }
 
@@ -220,6 +223,7 @@ export function liveMatch(s: Season): { match: Match; side: 0|1; game: Game } | 
 /** Plays one matchday. Returns the full result of the user's game, if they had one. */
 function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
   let mine: MatchResult | undefined;
+  arrivals(s);
   const slot = s.slot ?? 'el', played = pending(s), stage = slot === 'lt' ? s.lt!.stage as Stage : slot === 'ec' ? s.ec!.stage as Stage : slot === 'cl' ? s.cl!.stage as Stage : slot === 'cup' ? 'regular' : s.stage;
   const date = gameDate(s, slot, played[0]);
   const stats = slot === 'el' ? s.stats : slot === 'ec' ? s.ec!.stats : slot === 'cl' ? s.cl!.stats : s.lt!.stats;
@@ -238,6 +242,7 @@ function playSlot(s: Season, coached?: MatchResult): MatchResult | undefined {
       t.g++; t.sec += Math.round(l.sec); t.pts += l.pts; t.reb += l.oreb + l.dreb; t.ast += l.ast; t.stl += l.stl; t.blk += l.blk;
     }
   }
+  settled(s, new Set(played.flatMap(g => [g.home, g.away])));
   delete s.live;
   if (mine) { moraleAfterGame(s, mine); recordGame(s, mine); pressAfterGame(s, mine); }
   if (slot === 'el') progress(s); else if (slot === 'ec') progressEuroCup(s); else if (slot === 'cl') progressChampions(s); else progressDomestic(s, slot);

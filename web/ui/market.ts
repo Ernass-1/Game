@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { settlingLeft } from '../../src/engine/settling.ts';
 import { ROLES, preferredRole, preferredPace } from '../../src/engine/roles.ts';
 import { bloom, BLOOMS, mentor, pupils } from '../../src/engine/growth.ts';
 import { goal, GOALS } from '../../src/engine/goals.ts';
@@ -135,9 +136,11 @@ export function moodCard(s: Season, p: Player) {
 
 /** When he blooms, and who in the squad is teaching him or learning from him. */
 function development(s: Season, p: Player) {
-  const squad = s.world.clubs.find(c => c.players.some(x => x.id === p.id))?.players ?? [];
+  const at = s.world.clubs.find(c => c.players.some(x => x.id === p.id)), squad = at?.players ?? [];
+  const settling = at ? settlingLeft(s, p, at) : 0;
   const b = BLOOMS[bloom(p)], teacher = mentor(p, squad), taught = pupils(p, squad);
   return `<p><b>Development:</b> ${b.label}. <small>${b.hint}</small></p>`
+    + (settling ? `<p><b>Settling in:</b> ${settling} more game${settling === 1 ? '' : 's'} until he is at his best.</p>` : '')
     + (teacher ? `<p><b>Mentor:</b> ${esc(teacher.name)} is helping him along.</p>` : '')
     + (taught.length ? `<p><b>Mentoring:</b> ${taught.map(x => esc(x.name)).join(', ')}</p>` : '');
 }

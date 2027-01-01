@@ -1,3 +1,4 @@
+import { settlingLeft, settlingPenalty, record } from './settling.ts';
 import { pace, fade, mentor } from './growth.ts';
 import { chemistry, chemistryBoost } from './chemistry.ts';
 import { endTalks, prune } from './talks.ts';
@@ -49,6 +50,7 @@ export interface Career {
   press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+  /** The club each player was last seen at, and games left for the newcomers to settle. */ at?: Record<string, string>; settling?: Record<string, number>;
   /** Your players who have asked to leave, and those you have put up for sale. */
   wantsOut?: string[]; listed?: string[];
 }
@@ -73,7 +75,7 @@ export function matchSquad(s: Season, club: Club): { club: Club; lineup?: Lineup
   const together = chemistryBoost(chemistry(ten));
   const view = { ...club, players };
   players = players.map(p => {
-    const boost = together + (club.id === s.club ? moraleBoost(morale(s, p.id)) : 0);
+    const boost = together + (club.id === s.club ? moraleBoost(morale(s, p.id)) : 0) - settlingPenalty(settlingLeft(s, p, club));
     return boost ? { ...p, ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(p.ratings[a] + boost)])) as Player['ratings'] } : p;
   });
   view.players = players;
@@ -324,7 +326,12 @@ function joinLeague(s: Season, db: Database) {
 export function startNextSeason(s: Season, db?: Database): boolean {
   if (s.stage !== 'offseason' || s.economy.fired) return false;
   const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
-  if (db) joinLeague(s, db);
+  if (db) {
+    // Clubs met for the first time have had their squads all along.
+    const known = new Set(s.world.clubs.map(c => c.id));
+    joinLeague(s, db);
+    record(s, s.world.clubs.filter(c => !known.has(c.id)));
+  }
   endTalks(s);
   runDraft(s, true);
   delete s.draft;
