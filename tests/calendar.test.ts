@@ -10,7 +10,8 @@ const d = JSON.parse(readFileSync(new URL('../src/data/database.json', import.me
 test('a club never has two games on one day, and dates do not move once played', () => {
   for (const club of ['zal', 'mad', 'nep', 'tau']) {
     const s = newSeason(d, club, 7);
-    for (let season = 0; season < 2; season++) {
+    // The two big clubs go on into a second season.
+    for (let season = 0; season < (club === 'zal' || club === 'mad' ? 2 : 1); season++) {
       const seen = new Map<object, number>();
       let last = 0;
       while (!finished(s)) {

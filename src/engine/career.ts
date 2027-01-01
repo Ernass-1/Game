@@ -151,8 +151,9 @@ export function develop(s: Season, share: number, rng: Rng) {
   const all = [...s.world.clubs.flatMap(c => c.players.map(p => ({ p, c: c as Club | undefined }))), ...s.world.freeAgents.map(p => ({ p, c: undefined }))];
   // Club quality counts against the rest of the world, so that a world which improves does not feed on itself.
   const usual = s.world.clubs.reduce((t, c) => t + c.strength, 0) / s.world.clubs.length;
+  const stats = allStats(s);
   for (const { p, c } of all) {
-    const before = M.overall(p), t = allStats(s)[p.id];
+    const before = M.overall(p), t = stats[p.id];
     const minutes = t && t.g ? t.sec / 60 / Math.max(t.g, 10) : c ? 4 : 2;
     const effort = (p.ratings.workRate - 65) / 100 + Math.min(minutes, 28) / 28 - 0.5 + (c ? (c.strength - usual) / 60 : -0.2);
     const own = c?.id === s.club;
@@ -213,8 +214,9 @@ export function startOffseason(s: Season) {
   const tax = isNBA(s) && !e.fired ? luxuryTax(s) : 0;
   if (tax) M.book(s, 'Luxury tax', -tax);
 
+  const stats = allStats(s);
   for (const p of M.roster(s)) {
-    const t = allStats(s)[p.id]; if (!t) continue;
+    const t = stats[p.id]; if (!t) continue;
     const c = (k.totals[p.id] ??= { name: p.name, seasons: 0, games: 0, pts: 0 });
     c.seasons++; c.games += t.g; c.pts += t.pts;
   }

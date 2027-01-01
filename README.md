@@ -8,7 +8,7 @@ Builds run only when you ask for one.
 3. Run the `.exe`. It is not code-signed yet, so Windows may warn you: **More info → Run anyway**.
 
 ## Develop
-- `npm install`, then `npm test`, `npm run typecheck`, `npm run calibrate`
+- `npm install`, then `npm test` (about 4 minutes on two cores; `npm run test:quick` skips the many-season checks), `npm run typecheck`, `npm run calibrate`
 - `npm run build:preview` writes `dist/preview.html` (open in a browser)
 - `npm run tauri dev` runs the desktop app (needs Rust)
 - `src/engine` match, season and career logic · `web` user interface · `src-tauri` desktop wrapper

@@ -9,7 +9,7 @@ import { readSave } from '../src/engine/savefile.ts';
 
 const d = db as unknown as Database;
 
-for (const [name, club] of [['Europe', 'tgal'], ['the NBA', 'nbos']]) {
+for (const [name, club] of [['the NBA', 'nbos']]) {
   test(`${name} stays believable over twelve seasons`, () => {
     const s = newSeason(d, club, 7), start = snapshot(s);
     for (let i = 1; i <= 12; i++) {

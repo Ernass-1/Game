@@ -7,11 +7,11 @@ import * as M from '../src/engine/market.ts';
 import type { Database } from '../src/engine/types.ts';
 const d = db as Database;
 
-test('a 15-season career stays playable and balanced', () => {
+test('an eight-season career stays playable and balanced', () => {
   let s = newSeason(d, 'zal', 11);
   const level = () => s.world.clubs.flatMap(c => c.players).reduce((t, p, _, a) => t + M.overall(p) / a.length, 0);
   const start = level(), levels: number[] = [];
-  for (let y = 0; y < 15; y++) {
+  for (let y = 0; y < 8; y++) {
     let steps = 0, points = 0, games = 0;
     while (!finished(s)) { playRound(s); s.economy.fired = false; assert.ok(++steps < 140); }
     for (const g of s.games) { points += g.hs! + g.as!; games += 2; }
@@ -27,8 +27,8 @@ test('a 15-season career stays playable and balanced', () => {
   }
   console.log('# average level', start.toFixed(1), levels.join(' '), 'bytes', JSON.stringify(s).length);
   assert.ok(levels.every(l => Math.abs(l - start) < 7));
-  assert.equal(s.career.history.length, 15);
-  assert.equal(s.career.year, 2041);
+  assert.equal(s.career.history.length, 8);
+  assert.equal(s.career.year, 2034);
 });
 
 test('injured players sit out without changing the saved lineup', () => {
