@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { bond } from '../../src/engine/chemistry.ts';
 import { trait, TRAITS } from '../../src/engine/traits.ts';
 import * as T from '../../src/engine/talks.ts';
 import * as Trade from '../../src/engine/trade.ts';
@@ -115,10 +116,16 @@ export function market(s: Season) {
       `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}</th><td>${chip(M.known(s, p, 'overall'))}</td><td>${p.age}</td><td>${M.money(ui.from === 'free' ? M.value(p) : M.buyout(s, p.id))}</td></tr>`).join(''));
 }
 
+function bondLine(s: Season, p: Player) {
+  const names = (x: 'friends'|'dislike') => M.roster(s).filter(o => o.id !== p.id && bond(p, o) === x).map(o => esc(o.name)).join(', ');
+  const friends = names('friends'), foes = names('dislike');
+  return (friends ? `<p><small>Friends with ${friends}.</small></p>` : '') + (foes ? `<p><small class="warn">Does not get on with ${foes}.</small></p>` : '');
+}
 export function moodCard(s: Season, p: Player) {
   const role = roleOf(s, p), promise = s.career.promises?.[p.id];
   return `<div class="card"><div class="row"><b>Mood ${moodChip(morale(s, p.id))}</b><small>${leader(s)?.id === p.id ? 'Dressing room leader' : ''}</small></div><p><small>As a ${role} player he expects about ${Math.round(expectedMinutes(s, p))} minutes and gets ${Math.round(recentMinutes(s, p))}.`
     + (promise ? ` Promised ${promise.minutes} minutes: ${promise.games} game(s) left, average so far ${promise.played ? Math.round(promise.total / promise.played) : '—'}.` : '') + `</small></p>`
+    + bondLine(s, p)
     + (canTalk(s, p) ? talkButtons(s, p) : '') + `</div>`;
 }
 

@@ -1,3 +1,4 @@
+import { chemistry, chemistryBoost } from './chemistry.ts';
 import { endTalks, prune } from './talks.ts';
 import { trait, by } from './traits.ts';
 import { heal, DAY } from './injuries.ts';
@@ -64,13 +65,16 @@ export function matchSquad(s: Season, club: Club): { club: Club; lineup?: Lineup
   let players = club.players.filter(p => !inj[p.id] || (inj[p.id].knock && inj[p.id].playHurt && club.id === s.club));
   if (players.length < 5) players = club.players;
   players = players.map(p => (inj[p.id] ? { ...p, ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(p.ratings[a] - 7)])) as Player['ratings'] } : p));
+  // The ten who will play set the mood on the floor.
+  const ten = [...players].sort((a, b) => (club.id === s.club ? (s.lineup.minutes[b.id] ?? 0) - (s.lineup.minutes[a.id] ?? 0) : 0) || M.overall(b) - M.overall(a)).slice(0, 10);
+  const together = chemistryBoost(chemistry(ten));
   const view = { ...club, players };
-  if (club.id !== s.club) return { club: view };
   players = players.map(p => {
-    const boost = moraleBoost(morale(s, p.id));
+    const boost = together + (club.id === s.club ? moraleBoost(morale(s, p.id)) : 0);
     return boost ? { ...p, ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(p.ratings[a] + boost)])) as Player['ratings'] } : p;
   });
   view.players = players;
+  if (club.id !== s.club) return { club: view };
   const ids = new Set(players.map(p => p.id));
   const starters = s.lineup.starters.filter(id => ids.has(id));
   const minutes: Record<string, number> = {};

@@ -1,3 +1,4 @@
+import { bond } from './chemistry.ts';
 import { hasStyle } from './coach.ts';
 import { trait, by } from './traits.ts';
 import { isNBA } from './cap.ts';
@@ -46,6 +47,8 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     const average = (recent[p.id] = recentMinutes(s, p) * 0.75 + minutes * 0.25);
     const before = morale(s, p.id), short = expected - average;
     let change = won ? 0.6 : -0.6;
+    // A friend in the room helps, and someone he cannot stand wears on him.
+    for (const other of roster(s)) if (other !== p) { const x = bond(p, other); change += x === 'friends' ? 0.15 : x === 'dislike' ? -0.25 : 0; }
     if (short > 5) change -= Math.min(2.5, short / 5) * (0.6 + p.hidden.ambition / 150) * by(p, { ambitious: 1.25 });
     else change += (68 - before) * 0.08 + 0.2;
     if (boss && boss.id !== p.id) change += bossMood >= 70 ? 0.3 : bossMood < UNHAPPY ? -0.6 : 0;
