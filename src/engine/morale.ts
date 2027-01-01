@@ -70,7 +70,33 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     all[p.id] = clamp(now);
     if (before >= UNHAPPY && all[p.id] < UNHAPPY) news(`${p.name} is unhappy`);
   }
+  requests(s);
   s.economy.news.length = Math.min(s.economy.news.length, 15);
+}
+
+export const wantsOut = (s: Season, id: string) => !!s.career.wantsOut?.includes(id);
+export const listed = (s: Season, id: string) => !!s.career.listed?.includes(id);
+
+/** A player who stays miserable asks to go; one who cheers up takes it back. */
+export function requests(s: Season) {
+  const out = (s.career.wantsOut ??= []);
+  for (const p of roster(s)) {
+    const at = out.indexOf(p.id), now = morale(s, p.id), t = trait(p);
+    const limit = t === 'loyal' || t === 'team' ? 20 : t === 'ambitious' || t === 'temperamental' ? 35 : 28;
+    if (at < 0 && now < limit && !s.economy.contracts[p.id]?.loan) { out.push(p.id); s.economy.news.unshift(`${p.name} has asked for a transfer`); }
+    else if (at >= 0 && now >= 60) { out.splice(at, 1); s.economy.news.unshift(`${p.name} is happy to stay after all`); }
+  }
+}
+
+/** Puts one of your players up for sale, or takes him off the list again. */
+export function toggleListed(s: Season, id: string): Reply {
+  const p = roster(s).find(x => x.id === id), list = (s.career.listed ??= []);
+  if (!p) return { ok: false, text: 'He is not your player.' };
+  if (listed(s, id)) { list.splice(list.indexOf(id), 1); return { ok: true, text: `${p.name} is no longer for sale.` }; }
+  list.push(id);
+  // Nobody likes being shown the door, unless he was already looking for it.
+  (s.career.morale ??= {})[id] = clamp(morale(s, id) + (wantsOut(s, id) ? 4 : -6));
+  return { ok: true, text: `${p.name} is now for sale. Expect offers while the transfer window is open.` };
 }
 
 /** Players who are waiting to speak to you. */
@@ -98,6 +124,7 @@ export function forget(s: Season, id: string) {
   const k = s.career;
   if (!k) return;
   for (const book of [k.morale, k.recent, k.promises, k.talked]) delete book?.[id];
+  k.wantsOut = k.wantsOut?.filter(x => x !== id); k.listed = k.listed?.filter(x => x !== id);
 }
 
 /** A summer away cools tempers and ends every promise. */

@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { listed, wantsOut } from '../../src/engine/morale.ts';
 import { bond } from '../../src/engine/chemistry.ts';
 import { trait, TRAITS } from '../../src/engine/traits.ts';
 import * as T from '../../src/engine/talks.ts';
@@ -83,7 +84,7 @@ export function contractForm(s: Season, p: Player, own: boolean, t: T.Talk | und
 /** Everything you can put to a player or his club. */
 export function dealCard(s: Season, p: Player) {
   const owner = M.clubOf(s, p.id), own = owner?.id === s.club, t = T.talkFor(s, p.id);
-  const extras = own ? `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>` + (p.age <= D.LOAN_OUT_AGE && s.stage === 'regular' && !isNBA(s) ? '<button class="ghost" data-act="loanOut">Offer him on loan</button>' : '')
+  const extras = own ? `<button class="ghost" data-act="list">${listed(s, p.id) ? 'Take him off the transfer list' : 'Put him on the transfer list'}</button>` + `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>` + (p.age <= D.LOAN_OUT_AGE && s.stage === 'regular' && !isNBA(s) ? '<button class="ghost" data-act="loanOut">Offer him on loan</button>' : '')
     : `<button class="ghost" data-act="scout">${s.economy.scouting.includes(p.id) ? 'Recall scout' : 'Scout this player'}</button>`;
   const rivals = t?.rivals.length && t.stage !== 'closed' ? `<p><small>Also interested: ${t.rivals.map(r => esc(club(r.club).name)).join(', ')}</small></p>` : '';
   const walk = '<button class="ghost" data-act="withdraw">Walk away</button>';
@@ -125,7 +126,7 @@ export function moodCard(s: Season, p: Player) {
   const role = roleOf(s, p), promise = s.career.promises?.[p.id];
   return `<div class="card"><div class="row"><b>Mood ${moodChip(morale(s, p.id))}</b><small>${leader(s)?.id === p.id ? 'Dressing room leader' : ''}</small></div><p><small>As a ${role} player he expects about ${Math.round(expectedMinutes(s, p))} minutes and gets ${Math.round(recentMinutes(s, p))}.`
     + (promise ? ` Promised ${promise.minutes} minutes: ${promise.games} game(s) left, average so far ${promise.played ? Math.round(promise.total / promise.played) : '—'}.` : '') + `</small></p>`
-    + bondLine(s, p)
+    + (wantsOut(s, p.id) ? '<p class="warn">He has asked for a transfer. If his mood recovers he may change his mind.</p>' : '') + bondLine(s, p)
     + (canTalk(s, p) ? talkButtons(s, p) : '') + `</div>`;
 }
 

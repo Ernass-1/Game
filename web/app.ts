@@ -1,3 +1,4 @@
+import { toggleListed } from '../src/engine/morale.ts';
 import * as T from '../src/engine/talks.ts';
 import * as Slots from './slots.ts';
 import * as Store from './storage.ts';
@@ -533,6 +534,7 @@ app.addEventListener('click', e => {
     ui.flash = reply.text;
     if (reply.ok) { ui.swap.give.clear(); ui.swap.get.clear(); }
   }
+  else if (act === 'list' && ui.open) ui.flash = toggleListed(season, ui.open).text;
   else if (b.dataset.cover && ui.open) ui.flash = X.signCover(season, ui.open, b.dataset.cover).text;
   else if (b.dataset.option) ui.flash = X.useOption(season, b.dataset.option).text;
   else if (act === 'auto') season.lineup = M.autoLineup(season);

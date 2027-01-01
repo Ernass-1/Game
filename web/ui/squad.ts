@@ -1,4 +1,5 @@
 // The squad screen: line-up, tactics, roles, ratings and the youth academy.
+import { listed, wantsOut } from '../../src/engine/morale.ts';
 import { chemistry, chemistryWord, pairs } from '../../src/engine/chemistry.ts';
 import { trait, TRAITS } from '../../src/engine/traits.ts';
 import * as Sys from '../../src/engine/system.ts';
@@ -100,7 +101,7 @@ export function team(s: Season, flash: string) {
     + `<p><small>It is the ten who play most that count. Good chemistry lifts the whole team, and a quarrelsome one drags it down.</small></p></div></details>`;
   return top + `<div class="row"><small>Starters <b class="${s.lineup.starters.length === 5 ? '' : 'warn'}">${s.lineup.starters.length}/5</b> · Minutes <b class="${total === gameMinutes(c) * 5 ? '' : 'warn'}">${total}/${gameMinutes(c) * 5}</b></small></div>`
     + scroll(head('<th>Player</th><td>Start</td><td>Min</td><td>OVR</td><td>Mood</td><td class="x">Age</td><td class="x">Height</td><td class="x">Salary</td><td class="x">Years</td>') + players.map(p =>
-      `<tr><th>${pname(p)}${s.economy.contracts[p.id].loan ? ' <small>loan</small>' : ''}</th><td><input type="checkbox" aria-label="Start ${esc(p.name)}" data-start="${p.id}"${s.lineup.starters.includes(p.id) ? ' checked' : ''}></td><td><input type="number" inputmode="numeric" min="0" max="${gameMinutes(c)}" aria-label="Minutes ${esc(p.name)}" data-min="${p.id}" value="${s.lineup.minutes[p.id] ?? 0}"></td><td>${chip(overall(p))}</td><td>${moodChip(morale(s, p.id))}</td><td class="x">${p.age}</td><td class="x">${p.height}</td><td class="x">${M.money(s.economy.contracts[p.id].salary)}</td><td class="x">${s.economy.contracts[p.id].years}</td></tr>`).join(''))
+      `<tr><th>${pname(p)}${s.economy.contracts[p.id].loan ? ' <small>loan</small>' : ''}${wantsOut(s, p.id) ? ' <small class="warn">wants out</small>' : listed(s, p.id) ? ' <small>for sale</small>' : ''}</th><td><input type="checkbox" aria-label="Start ${esc(p.name)}" data-start="${p.id}"${s.lineup.starters.includes(p.id) ? ' checked' : ''}></td><td><input type="number" inputmode="numeric" min="0" max="${gameMinutes(c)}" aria-label="Minutes ${esc(p.name)}" data-min="${p.id}" value="${s.lineup.minutes[p.id] ?? 0}"></td><td>${chip(overall(p))}</td><td>${moodChip(morale(s, p.id))}</td><td class="x">${p.age}</td><td class="x">${p.height}</td><td class="x">${M.money(s.economy.contracts[p.id].salary)}</td><td class="x">${s.economy.contracts[p.id].years}</td></tr>`).join(''))
     + (away.length ? `<h2>Out on loan</h2>` + scroll(away.map(x => `<tr><th>${pname(x.p)}</th><td>${tag(x.club.id)}</td><td>${chip(overall(x.p))}</td></tr>`).join('')) : '')
     + `<button class="ghost" data-act="auto">Reset to coach's pick</button>` + room;
 }

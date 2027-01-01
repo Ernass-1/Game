@@ -48,6 +48,8 @@ export interface Career {
   press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+  /** Your players who have asked to leave, and those you have put up for sale. */
+  wantsOut?: string[]; listed?: string[];
 }
 
 const squadLevel = (c: Club) => { const top = c.players.map(M.overall).sort((a, b) => b - a).slice(0, 10); return top.reduce((a, b) => a + b, 0) / top.length; };
@@ -262,7 +264,7 @@ export function startOffseason(s: Season) {
     if (--con.years > 0) continue;
     if (c.id === s.club) {
       const attached = p.hidden.loyalty + (trait(p) === 'loyal' ? 25 : trait(p) === 'ambitious' ? -10 : 0);
-      if (attached + rng.int(0, 60) < p.hidden.ambition || morale(s, p.id) < 30) k.refused.push(p.id);
+      if (attached + rng.int(0, 60) < p.hidden.ambition || morale(s, p.id) < 30 || k.wantsOut?.includes(p.id)) k.refused.push(p.id);
     } else if (rng.chance(0.72) && p.age < 35) { con.salary = M.value(p); con.years = rng.int(1, 3); }
     else M.move(s, p.id, undefined);
   }
@@ -301,7 +303,7 @@ export function takeJob(s: Season, clubId: string) {
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
   Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined, facilities: undefined });
   e.confidence = patience(s);
-  s.career.offers = []; s.career.refused = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
+  s.career.offers = []; s.career.refused = []; s.career.wantsOut = []; s.career.listed = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
 
 /** Ends the summer: unsigned players leave, squads are filled and a new schedule is drawn. */

@@ -1,3 +1,4 @@
+import { listed, wantsOut } from './morale.ts';
 import { tradeOffer, acceptOffer } from './trade.ts';
 import { isNBA } from './cap.ts';
 // Loans, bids for your players, playoff bonuses, NBA exit clauses and friendlies.
@@ -73,7 +74,9 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
   const e = s.economy;
   const open = (e.bids ?? []).filter(b => M.windowOpen(s) && b.until >= s.round && M.clubOf(s, b.player)?.id === s.club);
   e.bids = open;
-  if (!M.windowOpen(s) || open.length >= 2 || !rng.chance(chance)) return;
+  // Players known to be available draw interest far more often.
+  const available = byAbility(M.roster(s)).filter(p => (listed(s, p.id) || wantsOut(s, p.id)) && !open.some(b => b.player === p.id));
+  if (!M.windowOpen(s) || open.length >= 2 || !rng.chance(available.length ? Math.max(chance, 0.6) : chance)) return;
   if (isNBA(s)) {
     const offer = tradeOffer(s, rng, open.map(b => b.player));
     if (!offer) return;
@@ -81,13 +84,14 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
     e.news.unshift(`${s.world.clubs.find(c => c.id === offer.club)!.name} want to trade for ${M.findPlayer(s, offer.player)!.name}`);
     return;
   }
-  const players = byAbility(M.roster(s)).filter(p => !e.contracts[p.id].loan && !e.contracts[p.id].temp && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id) && !s.talks?.some(t => t.id === p.id && t.stage !== 'closed')).slice(0, 8);
+  const players = (available.length ? available : byAbility(M.roster(s))).filter(p => !e.contracts[p.id].loan && !e.contracts[p.id].temp && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id) && !s.talks?.some(t => t.id === p.id && t.stage !== 'closed')).slice(0, 8);
   if (!players.length) return;
   const p = rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
-  const buyers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && c.strength >= me.strength - 5 && c.players.length < M.MAX_ROSTER
-    && M.overall(p) > M.overall(byAbility(c.players)[7] ?? p));
+  const buyers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && c.strength >= me.strength - (available.length ? 20 : 5) && c.players.length < M.MAX_ROSTER
+    && M.overall(p) > M.overall(byAbility(c.players)[available.length ? 11 : 7] ?? p));
   if (!buyers.length) return;
-  const buyer = rng.pick(buyers), fee = round10(M.buyout(s, p.id) * (1 + rng.next() * 0.5));
+  // Nobody pays over the odds for a man you are trying to move.
+  const buyer = rng.pick(buyers), fee = round10(M.buyout(s, p.id) * (available.length ? 0.8 + rng.next() * 0.35 : 1 + rng.next() * 0.5));
   open.push({ player: p.id, club: buyer.id, fee, until: s.round + 1 });
   e.news.unshift(`${buyer.name} made an offer for ${p.name}`);
 }

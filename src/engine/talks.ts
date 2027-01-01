@@ -163,6 +163,7 @@ export function propose(s: Season, id: string, terms: Terms): M.Reply {
   if (!p) return no('Player not found.');
   if (s.economy.contracts[id]?.loan) return no(`${p.name} is on loan until the end of the season.`);
   if (own && s.stage === 'offseason' && s.career.refused.includes(id)) return no(`${p.name} has decided to leave.`);
+  if (own && s.career.wantsOut?.includes(id)) return no(`${p.name} wants to leave and will not discuss a new contract.`);
   if (cooling(s, id)) return no(`His agent will not talk for a while: ${t!.note}`);
   const open = t && t.stage !== 'closed' ? t : undefined;
   if (open && waiting(open)) return no('Wait for his answer.');
