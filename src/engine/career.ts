@@ -1,3 +1,4 @@
+import { drift } from './positions.ts';
 import { settlingLeft, settlingPenalty, record } from './settling.ts';
 import { pace, fade, mentor } from './growth.ts';
 import { chemistry, chemistryBoost } from './chemistry.ts';
@@ -50,6 +51,7 @@ export interface Career {
   press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+  /** The season in which each player last changed position. */ moved?: Record<string, number>;
   /** The club each player was last seen at, and games left for the newcomers to settle. */ at?: Record<string, string>; settling?: Record<string, number>;
   /** Your players who have asked to leave, and those you have put up for sale. */
   wantsOut?: string[]; listed?: string[];
@@ -252,6 +254,7 @@ export function startOffseason(s: Season) {
 
   returnLoans(s);
   k.report.push(...nbaExits(s, rng));
+  for (const m of drift(s.world.clubs, s.world.freeAgents, rng)) if (m.club?.id === s.club) k.report.push(`${m.p.name} has grown from a ${m.from} into a ${m.p.pos}.`);
 
   // New generation, and trim the weakest unsigned players so the pool stays a manageable size.
   const positions: Position[] = ['PG','SG','SF','PF','C'];

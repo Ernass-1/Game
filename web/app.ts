@@ -1,3 +1,5 @@
+import type { Position } from '../src/engine/types.ts';
+import { retrain } from '../src/engine/positions.ts';
 import { toggleListed } from '../src/engine/morale.ts';
 import * as T from '../src/engine/talks.ts';
 import * as Slots from './slots.ts';
@@ -534,6 +536,7 @@ app.addEventListener('click', e => {
     ui.flash = reply.text;
     if (reply.ok) { ui.swap.give.clear(); ui.swap.get.clear(); }
   }
+  else if (act?.startsWith('play-') && ui.open) ui.flash = retrain(season, ui.open, act.slice(5) as Position).text;
   else if (act === 'list' && ui.open) ui.flash = toggleListed(season, ui.open).text;
   else if (b.dataset.cover && ui.open) ui.flash = X.signCover(season, ui.open, b.dataset.cover).text;
   else if (b.dataset.option) ui.flash = X.useOption(season, b.dataset.option).text;

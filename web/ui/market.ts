@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { couldPlay } from '../../src/engine/positions.ts';
 import { settlingLeft } from '../../src/engine/settling.ts';
 import { ROLES, preferredRole, preferredPace } from '../../src/engine/roles.ts';
 import { bloom, BLOOMS, mentor, pupils } from '../../src/engine/growth.ts';
@@ -88,7 +89,7 @@ export function contractForm(s: Season, p: Player, own: boolean, t: T.Talk | und
 /** Everything you can put to a player or his club. */
 export function dealCard(s: Season, p: Player) {
   const owner = M.clubOf(s, p.id), own = owner?.id === s.club, t = T.talkFor(s, p.id);
-  const extras = own ? `<button class="ghost" data-act="list">${listed(s, p.id) ? 'Take him off the transfer list' : 'Put him on the transfer list'}</button>` + `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>` + (p.age <= D.LOAN_OUT_AGE && s.stage === 'regular' && !isNBA(s) ? '<button class="ghost" data-act="loanOut">Offer him on loan</button>' : '')
+  const extras = own ? couldPlay(p).map(x => `<button class="ghost" data-act="play-${x}">Train him as ${x}</button>`).join('') + `<button class="ghost" data-act="list">${listed(s, p.id) ? 'Take him off the transfer list' : 'Put him on the transfer list'}</button>` + `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>` + (p.age <= D.LOAN_OUT_AGE && s.stage === 'regular' && !isNBA(s) ? '<button class="ghost" data-act="loanOut">Offer him on loan</button>' : '')
     : `<button class="ghost" data-act="scout">${s.economy.scouting.includes(p.id) ? 'Recall scout' : 'Scout this player'}</button>`;
   const rivals = t?.rivals.length && t.stage !== 'closed' ? `<p><small>Also interested: ${t.rivals.map(r => esc(club(r.club).name)).join(', ')}</small></p>` : '';
   const walk = '<button class="ghost" data-act="withdraw">Walk away</button>';
