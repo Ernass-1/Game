@@ -1,3 +1,4 @@
+import { goal } from './goals.ts';
 import { facility } from './facilities.ts';
 import { by } from './traits.ts';
 import { isNBA, room, salaryCap, midLevel, midLevelLeft, minimumSalary } from './cap.ts';
@@ -179,6 +180,9 @@ export function fixLineup(s: Season) {
 
 export const autoLineup = (s: Season) => defaultLineup(s.world.clubs.find(c => c.id === s.club)!);
 
+/** What his ambition does to the price of signing for a club of this strength. */
+const aim = (p: Player, strength: number) => (goal(p) === 'money' ? 1.07 : goal(p) === 'titles' ? (strength >= 80 ? 0.95 : 1.04) : 1);
+
 /** The salary a player wants from the user's club for this role. */
 export function asking(s: Season, p: Player, role: Role): number {
   const me = s.world.clubs.find(c => c.id === s.club)!;
@@ -190,7 +194,7 @@ export function asking(s: Season, p: Player, role: Role): number {
   const appeal = 1 + (73 - me.strength) * 0.012; // weaker clubs must pay more
   const stay = clubOf(s, p.id)?.id === s.club ? (1 - p.hidden.loyalty / 700) * by(p, { loyal: 0.92 }) : 1;
   const sulk = clubOf(s, p.id)?.id === s.club ? 1 + Math.max(0, 60 - morale(s, p.id)) * 0.005 : 1;
-  return round10(value(p) * roleFactor * appeal * stay * sulk * by(p, { ambitious: 1.06 }) * 1.02);
+  return round10(value(p) * roleFactor * appeal * stay * sulk * by(p, { ambitious: 1.06 }) * aim(p, me.strength) * 1.02);
 }
 
 /** The fee that buys a player out of his contract. */

@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { goal, GOALS } from '../../src/engine/goals.ts';
 import { listed, wantsOut } from '../../src/engine/morale.ts';
 import { bond } from '../../src/engine/chemistry.ts';
 import { trait, TRAITS } from '../../src/engine/traits.ts';
@@ -154,5 +155,5 @@ export function player(s: Season, p: Player) {
     return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
   }).join('') + `</div>`).join('');
   const view = current('player', ['ratings', 'contract', 'stats']);
-  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
 }

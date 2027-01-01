@@ -1,3 +1,4 @@
+import { goal } from './goals.ts';
 import { listed, wantsOut } from './morale.ts';
 import { tradeOffer, acceptOffer } from './trade.ts';
 import { isNBA } from './cap.ts';
@@ -19,7 +20,7 @@ const byAbility = (players: Player[]) => [...players].sort((a, b) => M.overall(b
 const loanWindow = (s: Season) => s.stage === 'regular' && M.windowOpen(s);
 
 /** Young, ambitious, good players want the right to leave for the NBA. */
-export const wantsNba = (p: Player) => p.age <= 25 && p.hidden.ambition > 65 && M.overall(p) >= 75;
+export const wantsNba = (p: Player) => p.age <= 25 && (p.hidden.ambition > 65 || goal(p) === 'nba') && M.overall(p) >= 75;
 
 export const loanedOut = (s: Season) => s.world.clubs.filter(c => c.id !== s.club)
   .flatMap(c => c.players.filter(p => s.economy.contracts[p.id].loan?.from === s.club).map(p => ({ p, club: c })));
