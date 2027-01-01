@@ -89,14 +89,23 @@ function adopt(loaded: Season, result?: MatchResult) {
   tab = 'home'; open = undefined;
 }
 /** The career as a file, to keep somewhere safe or move to another device. */
-function exportSave() {
+async function exportSave() {
   if (!season) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ season, last })], { type: 'application/json' }));
-  a.download = `basketball-manager-${club(season.club).short.toLowerCase()}-${season.career.year}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  slotNote = `Career file: ${a.download}. Look in your downloads.`;
+  const data = JSON.stringify({ season, last });
+  const filename = `basketball-manager-${club(season.club).short.toLowerCase()}-${season.career.year}.json`;
+  // Inside a claude.ai page a file can only be handed over by the page's host.
+  const host = await (window as any).claude?.use?.('downloads');
+  if (host) {
+    try { await host.save({ filename, data }); slotNote = `Career file saved: ${filename}.`; }
+    catch { slotNote = 'The career file was not saved.'; }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    slotNote = `Career file: ${filename}. Look in your downloads.`;
+  }
+  render();
 }
 async function importSave(file: File) {
   try {
@@ -952,7 +961,7 @@ app.addEventListener('click', e => {
   const wasSimming = !!sim, stopped = sim; stopSim();
   const wasWatching = watching; stopWatching();
   if (act === 'pause') { render(); return; }
-  if (act === 'export') { exportSave(); render(); return; }
+  if (act === 'export') { void exportSave(); return; }
   if (act === 'watch') { if (!wasWatching) { sub.live = 'court'; if (animating()) { watching = true; render(); } else watch(); } return; }
   if (act === 'stop') { if (sim === undefined && wasSimming) simNote = tally(stopped!); render(); return; }
   if (act === 'sim') { if (!wasSimming) startSim(); return; }
