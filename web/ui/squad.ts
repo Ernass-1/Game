@@ -11,9 +11,9 @@ import { pending } from '../../src/engine/season.ts';
 import { allStats } from '../../src/engine/domestic.ts';
 import { ROLES, roleFit } from '../../src/engine/roles.ts';
 import { ATTRIBUTES } from '../../src/engine/types.ts';
-import { esc, tag, overall, words, chip, moodChip, current, seg, pname, focusSelect, scroll, head, GROUPS, choices } from './html.ts';
+import { esc, tag, overall, words, chip, moodChip, current, seg, pname, focusSelect, scroll, head, GROUPS } from './html.ts';
 import { season } from './state.ts';
-import type { Season, Game } from '../../src/engine/season.ts';
+import type { Season } from '../../src/engine/season.ts';
 import type { Role } from '../../src/engine/roles.ts';
 import type { Player, Tactics } from '../../src/engine/types.ts';
 

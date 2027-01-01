@@ -5,8 +5,6 @@ import { today } from '../../src/engine/days.ts';
 import { daysLeft } from '../../src/engine/injuries.ts';
 import { mood } from '../../src/engine/morale.ts';
 import { home as country } from '../../src/engine/domestic.ts';
-import { table } from './tables.ts';
-import { select } from './squad.ts';
 import { season, db } from './state.ts';
 import type { Season } from '../../src/engine/season.ts';
 import type { Player } from '../../src/engine/types.ts';

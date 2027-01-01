@@ -1,13 +1,10 @@
 // Past seasons, awards, records and the coach.
 import * as K from '../../src/engine/coach.ts';
 import { yourAwards } from '../../src/engine/records.ts';
-import { hire } from '../../src/engine/staff.ts';
 import { NATIONS } from '../../src/engine/domestic.ts';
 import { esc, club, current, seg, scroll, head } from './html.ts';
-import { team } from './squad.ts';
-import { season } from './state.ts';
 import type { Season } from '../../src/engine/season.ts';
-import type { Player } from '../../src/engine/types.ts';
+
 
 export function history(s: Season) {
   const k = s.career, view = current('past', ['seasons', 'awards', 'records', 'coach']);

@@ -1,0 +1,148 @@
+// Transfers, talks, trades and the player page.
+import * as T from '../../src/engine/talks.ts';
+import * as Trade from '../../src/engine/trade.ts';
+import * as D from '../../src/engine/deals.ts';
+import * as M from '../../src/engine/market.ts';
+import * as C from '../../src/engine/career.ts';
+import * as X from '../../src/engine/extras.ts';
+import { today, DAY } from '../../src/engine/days.ts';
+import { daysLeft } from '../../src/engine/injuries.ts';
+import { isNBA, salaryCap, midLevel, midLevelLeft, minimumSalary } from '../../src/engine/cap.ts';
+import { morale, canTalk, roleOf, recentMinutes, expectedMinutes, leader } from '../../src/engine/morale.ts';
+import { esc, club, tag, overall, range, words, chip, moodChip, talkButtons, current, seg, pname, focusSelect, scroll, head, GROUPS } from './html.ts';
+import { playerStats } from './squad.ts';
+import { ui } from './state.ts';
+import type { Season } from '../../src/engine/season.ts';
+import type { Player } from '../../src/engine/types.ts';
+
+export function bids(s: Season) {
+  return (s.economy.bids ?? []).filter(b => M.clubOf(s, b.player)?.id === s.club && (b.get ?? []).every(id => M.clubOf(s, id)?.id === b.club)).map(b => {
+    const p = M.findPlayer(s, b.player)!;
+    if (b.get) {
+      const who = (id: string) => { const x = M.findPlayer(s, id)!; return `<p>${pname(x)} · OVR ${overall(x)}, age ${x.age}, ${M.money(s.economy.contracts[id].salary)}</p>`; };
+      return `<div class="card"><small>Trade offer from ${tag(b.club)}</small><p><b>You get</b></p>${b.get.map(who).join('')}<p><b>You send</b></p>${who(p.id)}<button data-sell="${p.id}">Accept trade</button><button class="ghost" data-keep="${p.id}">Turn it down</button></div>`;
+    }
+    return `<div class="card"><small>Transfer offer</small><p>${tag(b.club)} offer <b>${M.money(b.fee)}</b> for ${pname(p)} (OVR ${overall(p)}).</p><button data-sell="${p.id}">Accept</button><label style="margin-top:8px">Your price (€ thousands)<input type="number" id="ask-${p.id}" inputmode="numeric" step="10" value="${Math.round(b.fee * 1.25 / 10) * 10}"></label><button class="ghost" data-counter="${p.id}">Ask for this price</button><button class="ghost" data-keep="${p.id}">Turn it down</button></div>`;
+  }).join('');
+}
+
+export function tradeView(s: Season) {
+  const clubs = s.world.clubs.filter(c => c.nat === 'nba' && c.id !== s.club);
+  if (!clubs.some(c => c.id === ui.swap.with)) ui.swap = { with: clubs[0].id, give: new Set(), get: new Set() };
+  const theirs = M.roster(s, ui.swap.with), mine = M.roster(s);
+  const table = (side: 'give'|'get', list: Player[]) => scroll(head('<th>Player</th><td>OVR</td><td>Age</td><td>Salary</td>')
+    + list.filter(p => Trade.tradable(s, p)).sort((a, b) => overall(b) - overall(a)).map(p => `<tr><th><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" style="width:auto;flex:none;margin:0" data-trade="${side}:${p.id}"${ui.swap[side].has(p.id) ? ' checked' : ''}><span>${esc(p.name)} <small>${p.pos}</small></span></label></th><td>${chip(overall(p))}</td><td>${p.age}</td><td>${M.money(s.economy.contracts[p.id].salary)}</td></tr>`).join(''));
+  const total = (side: 'give'|'get', list: Player[]) => M.money(list.filter(p => ui.swap[side].has(p.id)).reduce((t, p) => t + s.economy.contracts[p.id].salary, 0));
+  return `<p>${M.windowOpen(s) ? `Pick up to ${Trade.MAX_PLAYERS} players a side. Over the cap, the salary coming in must be close to the salary going out.` : 'The trade deadline has passed.'}</p>`
+    + `<select id="swapWith" aria-label="Trade with">${clubs.map(c => `<option value="${c.id}"${c.id === ui.swap.with ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`
+    + `<div class="card">You send ${total('give', mine)} · you get ${total('get', theirs)}${ui.flash ? `<p role="status">${esc(ui.flash)}</p>` : ''}<button data-act="trade"${M.windowOpen(s) && ui.swap.give.size && ui.swap.get.size ? '' : ' disabled'}>Propose trade</button></div>`
+    + `<h2>You get</h2>` + table('get', theirs) + `<h2>You send</h2>` + table('give', mine);
+}
+
+/** Talks still going, newest business first: your move, then waiting, then finished. */
+export const openTalks = (s: Season) => T.talks(s).filter(t => T.yourMove(t)).length + (s.economy.bids?.length ?? 0);
+export const daysUntil = (s: Season, due: number) => { const n = Math.max(1, Math.round((due - today(s)) / DAY)); return `${n} day${n > 1 ? 's' : ''}`; };
+export const TALK_NAMES: Record<T.TalkKind, string> = { sign: 'Signing', buy: 'Transfer', renew: 'New contract', loan: 'Loan', loanOut: 'Loan out', sale: 'Sale', trade: 'Trade' };
+export function talkList(s: Season) {
+  const order = (t: T.Talk) => (T.yourMove(t) ? 0 : T.waiting(t) ? 1 : 2);
+  const list = [...T.talks(s)].sort((a, b) => order(a) - order(b));
+  if (!list.length) return '<p>No talks yet. Bid for a player or offer a contract, and the answers show up here.</p>';
+  return list.map(t => {
+    const p = M.findPlayer(s, t.id);
+    if (!p) return '';
+    const state = T.yourMove(t) ? '<b class="warn">Your move</b>' : T.waiting(t) ? `Answer in about ${daysUntil(s, t.due)}` : t.won ? '<b class="won">Done</b>' : '<b class="lost">Over</b>';
+    return `<div class="card"><small>${TALK_NAMES[t.kind]} · ${state}</small><h3>${pname(p)}</h3><p>${esc(t.note)}</p></div>`;
+  }).join('');
+}
+
+/** Budget left once your other open offers are counted. */
+export const salaryRoom = (s: Season, except: string) => s.economy.salaryBudget - M.payroll(s) - T.pledged(s, except).salary;
+
+export function contractForm(s: Season, p: Player, own: boolean, t: T.Talk | undefined) {
+  const c = s.economy.contracts[p.id], want = t?.want, most = T.maxYears(p);
+  const years = Math.min(most, ui.offerYears ?? want?.years ?? T.wantedYears(p));
+  const ask = want && ui.offerRole === want.role && years === want.years ? want.salary : T.demand(s, p, ui.offerRole, years);
+  const room = isNBA(s) ? (own ? 'Your own players may take you over the cap.' : `Cap room: ${M.money(Math.max(0, salaryCap(s) - M.payroll(s)))}. Budget room: ${M.money(salaryRoom(s, p.id))}. ${midLevelLeft(s) ? `Mid-level exception: ${M.money(midLevel(s))}.` : 'Mid-level exception used.'} Minimum: ${M.money(minimumSalary(s))}.`)
+    : `Salary room: ${M.money(salaryRoom(s, p.id) + (own && c.years > 0 ? c.salary : 0))}.`;
+  return `<div class="grid">
+    <label>Promised role<select id="role">${(['star','starter','rotation','bench'] as const).map(r => `<option${r === ui.offerRole ? ' selected' : ''}>${r}</option>`).join('')}</select></label>
+    <label>Years<select id="years">${Array.from({ length: most }, (_, i) => `<option${i + 1 === years ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+    <label>Salary per season (€ thousands)<input type="number" id="salary" inputmode="numeric" min="50" step="10" value="${ask}"></label>
+    <label>Signing fee, paid now (€ thousands)<input type="number" id="signing" inputmode="numeric" min="0" step="10" value="${want?.signing ?? 0}"></label>
+    <label>Playoff bonus (€ thousands)<input type="number" id="bonus" inputmode="numeric" min="0" step="10" value="${want?.bonus ?? 0}"></label>
+    <label class="check"><input type="checkbox" id="nba"${(want ? want.nba : D.wantsNba(p)) ? ' checked' : ''}> NBA exit clause</label>
+    <label class="check"><input type="checkbox" id="option"${want?.option ? ' checked' : ''}> Club option for an extra season</label>
+    <label${isNBA(s) ? ' hidden' : ''}>Release clause<select id="release">${[0, 3, 5, 8].map(n => `<option value="${n}"${n === (want?.release ? Math.round(want.release / want.salary) : 0) ? ' selected' : ''}>${n ? `${n} seasons of salary` : 'None'}</option>`).join('')}</select></label></div>
+    <p><small>He would like ${T.wantedYears(p)} year${T.wantedYears(p) > 1 ? 's' : ''}. His agent suggests about ${M.money(ask)} for this deal. ${room} Cash: ${M.money(s.economy.cash)}.</small></p>${X.cityDraw(s.world.clubs.find(c => c.id === s.club)!) ? `<p><small>Players like living in ${esc(s.world.clubs.find(c => c.id === s.club)!.city)}, so they ask a little less.</small></p>` : ''}
+    <button data-act="offer">${own ? 'Offer new contract' : 'Offer contract'}</button>`
+    + (want ? '<button class="ghost" data-act="meet">Accept his demands</button>' : '');
+}
+
+/** Everything you can put to a player or his club. */
+export function dealCard(s: Season, p: Player) {
+  const owner = M.clubOf(s, p.id), own = owner?.id === s.club, t = T.talkFor(s, p.id);
+  const extras = own ? `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>` + (p.age <= D.LOAN_OUT_AGE && s.stage === 'regular' && !isNBA(s) ? '<button class="ghost" data-act="loanOut">Offer him on loan</button>' : '')
+    : `<button class="ghost" data-act="scout">${s.economy.scouting.includes(p.id) ? 'Recall scout' : 'Scout this player'}</button>`;
+  const rivals = t?.rivals.length && t.stage !== 'closed' ? `<p><small>Also interested: ${t.rivals.map(r => esc(club(r.club).name)).join(', ')}</small></p>` : '';
+  const walk = '<button class="ghost" data-act="withdraw">Walk away</button>';
+  const card = (title: string, body: string) => `<div class="card"><h3>${title}</h3>${body}${extras}</div>`;
+  if (t && T.waiting(t)) return card(TALK_NAMES[t.kind], `<p>${esc(t.note)}</p><p><b>Answer in about ${daysUntil(s, t.due)}.</b> Press Continue to move on.</p>`
+    + (t.fee ? `<p><small>Fee: ${M.money(t.fee)}</small></p>` : '') + (t.terms ? `<p><small>Your offer: ${M.money(t.terms.salary)} a season, ${t.terms.years} year${t.terms.years > 1 ? 's' : ''}, ${t.terms.role}</small></p>` : '') + rivals + walk);
+  if (t?.stage === 'closed' && !t.won && t.due > today(s)) return card('Talks are off', `<p>${esc(t.note)}</p><p><small>You can try again in ${daysUntil(s, t.due)}.</small></p>`);
+  const open = t && T.yourMove(t) ? t : undefined, said = open ? `<p>${esc(open.note)}</p>${rivals}` : '';
+  if (owner && !own && !(open && (open.stage === 'terms' || open.want))) {
+    const guide = open?.wantFee ?? M.buyout(s, p.id);
+    return card('Bid for him', said + `<label>Transfer fee (€ thousands)<input type="number" id="fee" inputmode="numeric" min="10" step="10" value="${guide}"></label>`
+      + `<p><small>${open ? '' : `Guide price ${M.money(guide)}. His club decides how much they really want. `}Cash: ${M.money(s.economy.cash)}.</small></p><button data-act="bid">Send bid</button>`
+      + (open ? walk : p.age <= D.LOAN_IN_AGE && s.stage === 'regular' && !isNBA(s) ? '<label>Loan: share of wages you pay<select id="share"><option value="1">All of it</option><option value="0.5">Half</option></select></label><button class="ghost" data-act="loanIn">Ask for a loan</button>' : ''));
+  }
+  return card(own ? 'New contract' : 'Contract offer', said + contractForm(s, p, own, open) + (open ? walk : ''));
+}
+
+export function market(s: Season) {
+  const tabs: [string, string][] = [['buy', 'Sign players'], ['talks', openTalks(s) ? `Talks (${openTalks(s)})` : 'Talks'], ...(isNBA(s) ? [['trade', 'Trade'] as [string, string]] : [])];
+  const top = seg('market', tabs), view = current('market', tabs.map(x => x[0]));
+  if (view === 'trade') return `<h2>Trades</h2>` + top + tradeView(s);
+  if (view === 'talks') return `<h2>Talks</h2>` + top + bids(s) + talkList(s);
+  const list = ui.from === 'free' ? s.world.freeAgents : s.world.clubs.find(c => c.id === ui.from)!.players;
+  const sorted = list.filter(p => ui.posFilter === 'All' || p.pos === ui.posFilter).sort((a, b) => M.known(s, b, 'overall')[1] + M.known(s, b, 'overall')[0] - M.known(s, a, 'overall')[1] - M.known(s, a, 'overall')[0]);
+  const options = [['free', 'Free agents'], ...s.world.clubs.filter(c => c.id !== s.club).map(c => [c.id, c.name])];
+  return `<h2>Transfer market</h2>${top}<p>${M.windowOpen(s) ? s.stage === 'offseason' ? 'Summer window: open.' : `Window open until round ${M.DEADLINE}.` : 'The transfer window is closed.'} Scouts watching: ${s.economy.scouting.length} of ${M.maxScouted(s)}.</p>
+    <select id="from" aria-label="Show players from">${options.map(([v, t]) => `<option value="${v}"${v === ui.from ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <div class="seg" role="group" style="margin-top:8px">${['All','PG','SG','SF','PF','C'].map(x => `<button data-pos="${x}" aria-pressed="${ui.posFilter === x}">${x}</button>`).join('')}</div>`
+    + scroll(head(`<th>Player</th><td>OVR</td><td>Age</td><td>${ui.from === 'free' ? 'Value' : 'Price'}</td>`) + sorted.map(p =>
+      `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}</th><td>${chip(M.known(s, p, 'overall'))}</td><td>${p.age}</td><td>${M.money(ui.from === 'free' ? M.value(p) : M.buyout(s, p.id))}</td></tr>`).join(''));
+}
+
+export function moodCard(s: Season, p: Player) {
+  const role = roleOf(s, p), promise = s.career.promises?.[p.id];
+  return `<div class="card"><div class="row"><b>Mood ${moodChip(morale(s, p.id))}</b><small>${leader(s)?.id === p.id ? 'Dressing room leader' : ''}</small></div><p><small>As a ${role} player he expects about ${Math.round(expectedMinutes(s, p))} minutes and gets ${Math.round(recentMinutes(s, p))}.`
+    + (promise ? ` Promised ${promise.minutes} minutes: ${promise.games} game(s) left, average so far ${promise.played ? Math.round(promise.total / promise.played) : '—'}.` : '') + `</small></p>`
+    + (canTalk(s, p) ? talkButtons(s, p) : '') + `</div>`;
+}
+
+export function player(s: Season, p: Player) {
+  const owner = M.clubOf(s, p.id), own = owner?.id === s.club, c = s.economy.contracts[p.id];
+  const intro = `<button class="ghost" data-act="back">← Back</button><h2>${esc(p.name)}</h2><p>${p.pos}, age ${p.age}, ${p.height} cm · ${owner ? tag(owner.id) : 'Free agent'}<br>Overall ${range(M.known(s, p, 'overall'))}`
+    + (c ? ` · ${M.money(c.salary)} a season, ${c.years > 0 ? `${c.years} year${c.years > 1 ? 's' : ''} left` : 'contract expired'}` : '')
+    + (c?.bonus ? `<br>Playoff bonus ${M.money(c.bonus)}` : '') + (c?.nba ? '<br>NBA exit clause' : '') + (c?.option ? '<br>Club option for an extra season' : '') + (c?.release ? `<br>Release clause ${M.money(c.release)}` : '')
+    + (c?.temp ? `<br>Short-term cover for ${esc(M.findPlayer(s, c.temp)?.name ?? 'an injured player')}` : '')
+    + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : '');
+  let html = '';
+  const inj = s.career.injuries[p.id];
+  if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${daysLeft(inj.until, today(s))} days.`
+    + (own && inj.knock ? `<button class="ghost" data-act="hurt">${inj.playHurt ? 'Rest him' : 'Play him hurt'}</button><small>He plays below his level and risks a worse injury.</small>` : '')
+    + (own && X.needsCover(s, p.id) ? `<p>Sign short-term cover until he is fit:</p>` + X.coverOptions(s, p.id).map(f => `<button class="ghost" data-cover="${f.id}">${esc(f.name)} · ${f.pos} · ${overall(f)} · ${M.money(X.coverSalary(f))} a season</button>`).join('') : '')
+    + (own && X.coverFor(s, p.id) ? `<p>${esc(X.coverFor(s, p.id)!.name)} is covering for him.</p>` : '') + `</div>`;
+  if (own && C.load(s, p.id, today(s)) > C.tiredAt(s)) html += `<p class="warn">Tired from recent games: more likely to get hurt.</p>`;
+  if (own) html += `<label>Individual training${focusSelect('plan', s.career.plans[p.id] ?? '', 'Follow team focus')}</label>`;
+  if (ui.flash) html += `<p class="card" role="status">${esc(ui.flash)}</p>`;
+  if (c?.loan) html += `<div class="card"><p>He returns to his club at the end of the season.</p></div>`;
+  else html += dealCard(s, p);
+  const groups = Object.entries(GROUPS).map(([title, list]) => `<div class="card"><h3>${title}</h3>` + list.map(a => {
+    const [lo, hi] = M.known(s, p, a);
+    return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
+  }).join('') + `</div>`).join('');
+  const view = current('player', ['ratings', 'contract', 'stats']);
+  return intro + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+}
