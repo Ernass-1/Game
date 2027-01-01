@@ -1,7 +1,7 @@
 import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
 import { Rng } from './rng.ts';
 import { trait, by, type Trait } from './traits.ts';
-import { ROLES, roleBonus, type Role } from './roles.ts';
+import { ROLES, roleBonus, preferredRole, type Role } from './roles.ts';
 import { DEFAULT_TACTICS, type Attribute, type Club, type Act, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
 
 /** Calibration knobs, tuned with scripts/calibrate.ts */
@@ -14,7 +14,7 @@ export const TUNE = {
   nba: { possession: 13.3, threes: 1.12, blocks: 1.3, floorFoul: 0.12, shootFoul: 1.17, turnover: 0.91, offReb: -0.07 },
 };
 type Shot = 'rim'|'post'|'mid'|'three';
-interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; trait?: Trait }
+interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; liked?: Role; trait?: Trait }
 interface Side {
   club: Club; tac: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
   manual: boolean; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
@@ -79,14 +79,14 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   const long = gameMinutes(homeClub) === 48 && gameMinutes(awayClub) === 48;
   const quarter = long ? 720 : 600, foulLimit = long ? 6 : 5;
   const sides: [Side, Side] = [makeSide(homeClub, opts.home ?? DEFAULT_TACTICS, rng, opts.homeLineup, quarter / 15), makeSide(awayClub, opts.away ?? DEFAULT_TACTICS, rng, opts.awayLineup, quarter / 15)];
-  for (const [i, roles] of [opts.homeRoles, opts.awayRoles].entries()) for (const x of sides[i].squad) x.role = roles?.[x.p.id];
+  for (const [i, roles] of [opts.homeRoles, opts.awayRoles].entries()) for (const x of sides[i].squad) { x.role = roles?.[x.p.id]; if (x.role) x.liked = preferredRole(x.p); }
   const events: Event[] = [];
   let period = 1, clock = quarter, offense: 0|1 = rng.chance(0.5) ? 0 : 1;
 
   const NATURAL = { usage: 1, pass: 1, three: 1, drive: 1, post: 1 };
   const spec = (x: P) => (x.role ? ROLES[x.role] : NATURAL);
   const rate = (s: 0|1, x: P, a: Attribute) =>
-    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
+    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.role && x.role === x.liked ? 1 : 0) + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
   const lateAndClose = () => period >= 4 && clock < 300 && Math.abs(sides[0].score - sides[1].score) <= 8;
   const on = (s: 0|1) => sides[s].squad.filter(x => x.on);
   const avg = (s: 0|1, a: Attribute) => { const f = on(s); return f.reduce((t, x) => t + rate(s, x, a), 0) / f.length; };

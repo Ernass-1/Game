@@ -1,3 +1,4 @@
+import { preferredRole, preferredPace } from './roles.ts';
 import { goal } from './goals.ts';
 import { bond } from './chemistry.ts';
 import { hasStyle } from './coach.ts';
@@ -52,6 +53,12 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     if (aim === 'titles') change += won ? 0.25 : -0.25;
     // A man who wants to start, and is good enough to think he should, feels every game on the bench.
     if (aim === 'starter' && !s.lineup.starters.includes(p.id) && roster(s).filter(x => overall(x) > overall(p)).length < 8) change -= 0.4;
+    // Being used the way he likes to play matters, if he is on the floor to notice.
+    if (minutes > 0) {
+      const given = s.roles?.[p.id], pace = preferredPace(p);
+      if (given) change += given === preferredRole(p) ? 0.15 : -0.3;
+      if (pace && s.tactics.pace !== 'normal') change += s.tactics.pace === pace ? 0.1 : -0.2;
+    }
     // A friend in the room helps, and someone he cannot stand wears on him.
     for (const other of roster(s)) if (other !== p) { const x = bond(p, other); change += x === 'friends' ? 0.15 : x === 'dislike' ? -0.25 : 0; }
     if (short > 5) change -= Math.min(2.5, short / 5) * (0.6 + p.hidden.ambition / 150) * by(p, { ambitious: 1.25 });

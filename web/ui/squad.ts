@@ -12,7 +12,7 @@ import { isNBA } from '../../src/engine/cap.ts';
 import { morale } from '../../src/engine/morale.ts';
 import { pending } from '../../src/engine/season.ts';
 import { allStats } from '../../src/engine/domestic.ts';
-import { ROLES, roleFit } from '../../src/engine/roles.ts';
+import { ROLES, roleFit, preferredRole } from '../../src/engine/roles.ts';
 import { ATTRIBUTES } from '../../src/engine/types.ts';
 import { esc, tag, overall, words, chip, moodChip, current, seg, pname, focusSelect, scroll, head, GROUPS } from './html.ts';
 import { season } from './state.ts';
@@ -90,9 +90,9 @@ export function team(s: Season, flash: string) {
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
     + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(plan).join('')
     + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label><label>Intensity<select id="intensity">${Object.entries(C.INTENSITY).map(([k, v]) => `<option value="${k}"${k === (s.career.intensity ?? 'normal') ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label><p><small>Hard training develops players faster but injures more of them. Rest tired players.</small></p></div>`;
-  if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p><div class="card grid">`
+  if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts. ★ is the role he wants: he plays a little better in it, and grows unhappy in another.</p><div class="card grid">`
     + players.map(p => `<label>${esc(p.name)} · ${p.pos}<select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
-      `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
+      `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})${preferredRole(p) === r ? ' ★' : ''}</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
   if (view === 'ratings') return top + scroll(head(`<th>Player</th>${ATTRIBUTES.map(a => `<td>${words(a)}</td>`).join('')}`) + players.map(p => `<tr><th>${pname(p)}</th>${ATTRIBUTES.map(a => `<td>${chip(p.ratings[a])}</td>`).join('')}</tr>`).join(''));
   const ten = [...c.players].sort((a, b) => (s.lineup.minutes[b.id] ?? 0) - (s.lineup.minutes[a.id] ?? 0) || overall(b) - overall(a)).slice(0, 10);
   const mood = chemistry(ten), bonds = pairs(c.players);
