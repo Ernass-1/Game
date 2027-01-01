@@ -1,44 +1,48 @@
-import { advanceDay, playToday, gameToday, today, DAY , summerDay } from '../src/engine/days.ts';
 import * as T from '../src/engine/talks.ts';
-import { daysLeft } from '../src/engine/injuries.ts';
 import * as Slots from './slots.ts';
 import * as Store from './storage.ts';
-import { readSave } from '../src/engine/savefile.ts';
-import * as Sys from '../src/engine/system.ts';
 import * as Fac from '../src/engine/facilities.ts';
-import { defaultLineup } from '../src/engine/match.ts';
-import { showCourt, playCourt, skipCourt, resetCourt, animating, setSpeed, type CourtTeam, type Step } from './court.ts';
 import * as Trade from '../src/engine/trade.ts';
-import { gameMinutes } from '../src/engine/match.ts';
-import { isNBA, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary, luxuryTax } from '../src/engine/cap.ts';
-import { onClock, draftPick, grade } from '../src/engine/draft.ts';
-import { conference } from '../src/engine/nba.ts';
-import { championsGroups, championsStage, CL_NAMES } from '../src/engine/champions.ts';
-import { euroGroups, EC_STAGES } from '../src/engine/eurocup.ts';
 import * as D from '../src/engine/deals.ts';
 import * as P from '../src/engine/press.ts';
 import * as A from '../src/engine/academy.ts';
-import { yourAwards } from '../src/engine/records.ts';
-import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, expectedMinutes, leader, EXPECTED } from '../src/engine/morale.ts';
-import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
-import data from '../src/data/database.json';
-import { newSeason, liveMatch, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
-import { inEL, playable, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
-import { fixtures, gameDate, nextFixture, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
 import * as C from '../src/engine/career.ts';
 import * as N from '../src/engine/names.ts';
-import type { Command, Talk, LiveView } from '../src/engine/match.ts';
 import * as X from '../src/engine/extras.ts';
 import * as K from '../src/engine/coach.ts';
-import { ROLES, roleFit, type Role } from '../src/engine/roles.ts';
-import { ATTRIBUTES, type Database, type MatchResult, type Player, type TeamResult, type Tactics } from '../src/engine/types.ts';
+import { advanceDay, playToday, gameToday, today, DAY, summerDay } from '../src/engine/days.ts';
+import { daysLeft } from '../src/engine/injuries.ts';
+import { readSave } from '../src/engine/savefile.ts';
+import { showCourt, playCourt, skipCourt, resetCourt, animating, setSpeed } from './court.ts';
+import { isNBA, salaryCap, taxLine, midLevel, midLevelLeft, minimumSalary, luxuryTax } from '../src/engine/cap.ts';
+import { onClock, draftPick, grade } from '../src/engine/draft.ts';
+import { conference } from '../src/engine/nba.ts';
+import { championsStage } from '../src/engine/champions.ts';
+import { EC_STAGES } from '../src/engine/eurocup.ts';
+import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, expectedMinutes, leader } from '../src/engine/morale.ts';
+import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES } from '../src/engine/staff.ts';
+import { newSeason, liveMatch, pending, finished, ROUNDS } from '../src/engine/season.ts';
+import { inEL, playable, inLeague, primary, ltStandings, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
+import { fixtures, nextFixture } from '../src/engine/calendar.ts';
+import { esc, club, tag, overall, range, words, chip, badge, moodChip, talkButtons, sub, current, seg, pname, hurt, focusSelect, scroll, head, dayName, ltName, cupName, GROUPS, choices } from './ui/html.ts';
+import { table_, standingsNear, champions, table } from './ui/tables.ts';
+import { select, PLANS, plan, myGame, playerStats, team } from './ui/squad.ts';
+import { nationalities, history } from './ui/history.ts';
+import { base, db, season, setDb, setSeason } from './ui/state.ts';
+import type { CourtTeam, Step } from './court.ts';
+import type { StaffRole } from '../src/engine/staff.ts';
+import type { Season, Game } from '../src/engine/season.ts';
+import type { Fixture } from '../src/engine/calendar.ts';
+import type { Command, Talk, LiveView } from '../src/engine/match.ts';
+import type { Role } from '../src/engine/roles.ts';
+import type { Database, MatchResult, Player, TeamResult, Tactics } from '../src/engine/types.ts';
 
-const base = data as Database, NAMES = 'bm-names-1';
-let pack: N.NamePack | undefined, db = base, screen: 'menu'|'coach'|'clubs'|'game'|'save'|'load'|'settings' = 'menu', slotNote = '', naming = false, nameNote: string[] = [], menuNote = '';
-try { const raw = localStorage.getItem(NAMES); if (raw) { pack = JSON.parse(raw); db = N.namedDatabase(base, pack); } } catch { /* use the default names */ }
+const NAMES = 'bm-names-1';
+let pack: N.NamePack | undefined, screen: 'menu'|'coach'|'clubs'|'game'|'save'|'load'|'settings' = 'menu', slotNote = '', naming = false, nameNote: string[] = [], menuNote = '';
+try { const raw = localStorage.getItem(NAMES); if (raw) { pack = JSON.parse(raw); setDb(N.namedDatabase(base, pack)); } } catch { /* use the default names */ }
 function setNames(next?: N.NamePack) {
-  pack = next; db = N.namedDatabase(base, pack);
+  pack = next; setDb(N.namedDatabase(base, pack));
   if (season) { N.renameSeason(season, base, pack, last); save(); }
   try { pack ? localStorage.setItem(NAMES, JSON.stringify(pack)) : localStorage.removeItem(NAMES); return true; } catch { return false; }
 }
@@ -49,31 +53,11 @@ function importText(text: string) {
   render();
 }
 const app = document.getElementById('app')!;
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]!));
-const club = (id: string) => (season?.world ?? db).clubs.find(c => c.id === id)!;
-const dot = (c: { color: string; name: string }) => `<i style="background:${c.color}"></i>${esc(c.name)}`;
-const tag = (id: string) => dot(club(id));
-const overall = (p: Player) => Math.round(M.overall(p));
-const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
-const LABELS: Record<string, string> = { offIQ: 'offensive IQ', defIQ: 'defensive IQ', perimeterD: 'perimeter defense', interiorD: 'interior defense', offReb: 'offensive rebounding', defReb: 'defensive rebounding' };
-const words = (a: string) => LABELS[a] ?? a.replace(/([A-Z])/g, ' $1').toLowerCase();
-const tier = (v: number) => (v >= 80 ? 4 : v >= 70 ? 3 : v >= 60 ? 2 : 1);
-const chip = (v: number | [number, number]) => { const [lo, hi] = typeof v === 'number' ? [v, v] : v; return `<span class="r r${tier((lo + hi) / 2)}">${range([lo, hi])}</span>`; };
-const badge = (id: string) => `<span class="badge" style="background:${club(id).color}">${esc(club(id).short)}</span>`;
-const moodChip = (v: number) => `<span class="r r${v >= 70 ? 4 : v >= 45 ? 1 : v >= 30 ? 2 : 0}">${mood(v)}</span>`;
-const talkButtons = (s: Season, p: Player) => `<div class="pair"><button data-mood="promise:${p.id}">Promise minutes</button><button class="ghost" data-mood="explain:${p.id}">He must earn it</button></div>`;
-/** Which section of each screen is showing. */
-const sub: Record<string, string> = {};
-const current = (key: string, ids: string[]) => (ids.includes(sub[key]) ? sub[key] : ids[0]);
-const seg = (key: string, opts: [string, string][]) => `<div class="seg" role="group">${opts.map(([id, label]) => `<button data-sub="${key}:${id}" aria-pressed="${current(key, opts.map(o => o[0])) === id}">${label}</button>`).join('')}</div>`;
 let more = false, posFilter = 'All';
-const pname = (p: Player) => `<button class="link" data-player="${p.id}">${esc(p.name)}</button> <small>${p.pos}</small>${hurt(p)}`;
-const hurt = (p: Player) => { const i = season?.career.injuries[p.id]; return i ? ` <small class="warn">${i.name.toLowerCase()}, ${daysLeft(i.until, today(season!))} d${i.playHurt ? ', playing' : ''}</small>` : ''; };
-const focusSelect = (id: string, value: string, first?: string) => `<select id="${id}">${first ? `<option value="">${first}</option>` : ''}${Object.keys(C.FOCUS).map(f => `<option value="${f}"${f === value ? ' selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}</select>`;
 let open: string | undefined, from = 'free', flash = '', offerRole: M.Role = 'rotation', offerYears: number | undefined;
 let swap = { with: '', give: new Set<string>(), get: new Set<string>() };
 
-let season: Season | undefined, last: MatchResult | undefined, tab = 'home', note = '';
+let last: MatchResult | undefined, tab = 'home', note = '';
 function save() {
   if (!season) return;
   note = '';
@@ -82,7 +66,7 @@ function save() {
 const keepBackup = () => { if (season) void Store.backup({ season, last }); };
 /** Puts a career that has been read back on screen. */
 function adopt(loaded: Season, result?: MatchResult) {
-  season = loaded; last = result;
+  setSeason(loaded); last = result;
   N.renameSeason(loaded, base, pack, last);
   coach = undefined; draft = undefined; liveNote = '';
   if (loaded.live) { coach = liveMatch(loaded); if (!coach) delete loaded.live; }
@@ -116,7 +100,6 @@ async function importSave(file: File) {
   render(); scrollTo(0, 0);
 }
 
-const ltName = () => (season ? country(season).league : ''), cupName = () => (season ? country(season).cup : '');
 /** Which competition a club's next game belongs to, and how far along it is. */
 function stageName(s: Season) {
   if (s.stage === 'offseason') return 'Offseason';
@@ -135,46 +118,6 @@ function stageName(s: Season) {
   const el = { regular: `Round ${s.round} of ${ROUNDS}`, playin: 'Play-in', playoffs: `Playoffs, game ${s.round}`, semis: 'Final Four semifinals', final: 'Final', done: 'Season over', offseason: 'Offseason' }[s.stage];
   return s.lt ? `${s.world.competition}: ${el[0].toLowerCase()}${el.slice(1)}` : el;
 }
-const table_ = (s: Season) => (primary(s) === 'lt' ? ltStandings(s) : standings(s));
-const inRegular = (s: Season) => (primary(s) === 'lt' ? s.lt!.stage === 'regular' : s.stage === 'regular');
-const scroll = (inner: string) => `<div class="scroll"><table>${inner}</table></div>`;
-const head = (cells: string) => `<tr class="head">${cells}</tr>`;
-const select = (key: keyof Tactics, label: string, opts: [string, string][]) =>
-  `<label>${label}<select data-tactic="${key}">${opts.map(([v, t]) => `<option value="${v}"${season!.tactics[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
-/** The game plan choices; the first of each list is what you get if you change nothing. */
-const PLANS: Partial<Record<keyof Tactics, [string, [string, string][]]>> = {
-  play: ['Main play', [['motion','Motion'],['pnr','Pick and roll'],['iso','Isolation'],['post','Post up'],['offball','Off-ball screens']]],
-  glass: ['After a shot', [['normal','Balanced'],['crash','Crash the glass'],['back','Get back']]],
-  coverage: ['Pick and roll defense', [['normal','Normal'],['drop','Drop'],['hedge','Hedge'],['trap','Trap']]],
-  press: ['Press', [['off','Off'],['on','Full court']]],
-  aggression: ['Aggressiveness', [['normal','Normal'],['hard','Physical'],['careful','Avoid fouls']]],
-};
-const plan = (key: keyof Tactics) => select(key, PLANS[key]![0], PLANS[key]![1]);
-/** How well the team knows what it is being asked to play. */
-function familiarity(s: Season) {
-  const knows = s.system ?? {}, tac = s.tactics;
-  const fresh = [...Sys.OFFENSE, ...Sys.DEFENSE].filter(c => Sys.known(knows, c, tac[c]) < 100)
-    .map(c => `${[...(PLANS[c]?.[1] ?? [])].find(o => o[0] === tac[c])?.[1] ?? words(tac[c] ?? Sys.PLAIN[c])}${c === 'pace' ? ' pace' : c === 'defense' ? ' defense' : ''} ${Sys.known(knows, c, tac[c])}%`);
-  return `<p><b>Team knows it:</b> offense ${Sys.learned(knows, tac, Sys.OFFENSE)}%, defense ${Sys.learned(knows, tac, Sys.DEFENSE)}%</p>`
-    + `<p><small>${fresh.length ? `Still learning: ${esc(fresh.join(', '))}. ` : ''}Each game with a choice teaches it; until then it costs you.</small></p>`;
-}
-
-/** Who to stop and who finishes, set ahead of the next game. */
-function planView(s: Season) {
-  const g = myGame(s), plan = s.plan ?? {};
-  const mine = C.matchSquad(s, s.world.clubs.find(c => c.id === s.club)!).club.players;
-  const item = (value: string, label: string, chosen: string) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${esc(label)}</option>`;
-  let html = `<div class="card"><h2>Next game${g ? `: ${esc(s.world.clubs.find(c => c.id === (g.home === s.club ? g.away : g.home))!.name)}` : ''}</h2>`
-    + `<label>Go-to player in a close finish<select data-plan="goTo">${item('', 'Nobody in particular', plan.goTo ?? '')}${mine.map(p => item(p.id, p.name, plan.goTo ?? '')).join('')}</select></label>`
-    + `<label class="check"><input type="checkbox" data-plan="fouling"${plan.fouling ?? true ? ' checked' : ''}> Foul late when trailing</label>`;
-  if (!g) return html + '</div>';
-  const squad = C.matchSquad(s, s.world.clubs.find(c => c.id === (g.home === s.club ? g.away : g.home))!);
-  const current = plan.opponent === squad.club.id ? plan : {};
-  const five = (squad.lineup ?? defaultLineup(squad.club)).starters.map(id => squad.club.players.find(p => p.id === id)!).filter(p => !!p);
-  html += `<label>Double-team<select data-plan="double">${item('', 'Nobody', current.double ?? '')}${five.map(p => item(p.id, `${p.name} (${overall(p)})`, current.double ?? '')).join('')}</select></label>`;
-  return html + `<details data-panel="matchups"><summary>Matchups</summary>` + five.map(p => `<label>${esc(p.name)} · ${p.pos} · ${overall(p)}<select data-preguard="${p.id}">${item('', 'Same position', current.matchups?.[p.id] ?? '')}${mine.map(m => item(m.id, `${m.name} (${m.pos})`, current.matchups?.[p.id] ?? '')).join('')}</select></label>`).join('') + `</details></div>`;
-}
-
 /** Saves a pre-game order, dropping matchups meant for an earlier opponent. */
 function setPlan(s: Season, change: (plan: NonNullable<Season['plan']>) => void) {
   const g = myGame(s), plan = (s.plan ??= {});
@@ -183,7 +126,6 @@ function setPlan(s: Season, change: (plan: NonNullable<Season['plan']>) => void)
   change(plan);
 }
 
-const myGame = (s: Season) => pending(s).find(g => g.home === s.club || g.away === s.club);
 /** True while the user's club can still play again. */
 
 function box(t: TeamResult) {
@@ -209,12 +151,6 @@ function friendlies(s: Season) {
   return `<div class="card"><h3>Preseason friendlies</h3><p>Up to ${D.MAX_FRIENDLIES}. They earn ticket money and tell you more about the opponent.</p>`
     + done.map(f => `<div class="row"><span>${tag(f.club)}</span><b>${f.us}-${f.them}</b></div>`).join('')
     + (done.length < D.MAX_FRIENDLIES ? `<select id="opponent" aria-label="Friendly opponent">${s.world.clubs.filter(c => c.id !== s.club && !done.some(f => f.club === c.id)).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="ghost" data-act="friendly">Play friendly</button>` : '') + `</div>`;
-}
-
-function standingsNear(s: Season, size: number) {
-  const row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, from = Math.max(0, Math.min(pos - Math.ceil(size / 2), row.length - size));
-  return `<h2>${primary(s) === 'lt' ? ltName() : s.lt ? esc(s.world.competition) : 'Standings'}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + row.slice(from, from + size).map((r, i) =>
-    `<tr class="${r.id === s.club ? 'me' : ''}"><th>${from + i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
 }
 
 function lastGame() {
@@ -291,153 +227,6 @@ function draftView(s: Season) {
     + '<button class="ghost" data-draft="">Let the scouts pick</button>';
 }
 
-function history(s: Season) {
-  const k = s.career, view = current('past', ['seasons', 'awards', 'records', 'coach']);
-  const top = seg('past', [['seasons', 'Seasons'], ['awards', 'Awards'], ['records', 'Records'], ['coach', 'Coach']]);
-  if (view === 'coach') {
-    const c = k.coach, wins = k.history.reduce((t, h) => t + h.wins, 0), losses = k.history.reduce((t, h) => t + h.losses, 0);
-    const rows: [string, string][] = [
-      ...(c ? [['Name', c.name], ['Age', String(c.age + k.year - 2026)], ['Nationality', nationalities().find(n => n[0] === c.nat)?.[1] ?? 'Other'], ['Played', K.BACKGROUNDS[c.background].label], ['Speciality', K.STYLES[c.style].label]] as [string, string][] : []),
-      ['Reputation', `${k.reputation} of 99 · ${K.standing(k.reputation)}`], ['Seasons', String(k.history.length)], ['Record', `${wins}-${losses}`],
-      ['League titles', String(k.history.filter(h => h.champion === h.club).length)],
-    ];
-    return top + scroll(rows.map(([t, v]) => `<tr><th>${t}</th><td style="white-space:normal">${esc(v)}</td></tr>`).join(''))
-      + (c ? `<p>${K.STYLES[c.style].text}</p>` : '') + `<p>Reputation rises when you meet the board's goal and win trophies, and falls when you miss it or get sacked. It decides which clubs hire you and how much players ask for.</p>`;
-  }
-  if (view === 'awards') {
-    const own = yourAwards(s);
-    return top + (own.length ? `<h2>Your current players</h2>` + scroll(own.map(a => `<tr><th>${esc(a.name)}</th><td>${esc(a.award)}</td></tr>`).join('')) : '')
-      + (k.history.length ? k.history.map(h => `<h2>${h.year}</h2>` + scroll([['MVP', h.mvp], ['Top scorer', h.scorer], ['Best defender', h.defender ?? '—'], ['Best young', h.young], ['Five', (h.five ?? []).join(', ') || '—']]
-        .map(([t, v]) => `<tr><th>${t}</th><td style="white-space:normal">${esc(v)}</td></tr>`).join(''))).join('') : '<p>Awards are given at the end of each season.</p>');
-  }
-  if (view === 'records') {
-    const r = k.records, marks: [string, keyof NonNullable<typeof r>][] = [['Most points', 'pts'], ['Most rebounds', 'reb'], ['Most assists', 'ast'], ['Biggest win', 'margin'], ['Longest winning run', 'streak']];
-    const set = marks.flatMap(([title, key]) => { const m = r?.[key]; return typeof m === 'object' ? [`<tr><th>${title}<br><small>${esc(m.name)}, ${m.year}</small></th><td><b>${key === 'margin' ? '+' : ''}${m.value}</b></td></tr>`] : []; });
-    return top + `<h2>Your team records</h2>` + (set.length ? scroll(set.join('')) : '<p>Play a game to set the first records.</p>')
-      + `<h2>Club legends</h2>` + (Object.keys(k.totals).length ? scroll(head('<th>Player</th><td>Games</td><td>Points</td>') + Object.values(k.totals).sort((a, b) => b.pts - a.pts).slice(0, 10).map(t => `<tr><th>${esc(t.name)}</th><td>${t.games}</td><td>${t.pts}</td></tr>`).join('')) : '<p>No completed seasons yet.</p>')
-      + `<h2>Hall of fame</h2>` + (k.hall.length ? scroll(k.hall.map(t => `<tr><th>${esc(t.name)}</th><td>${t.games} games</td><td>${t.pts} pts</td></tr>`).join('')) : '<p>Retired greats of your clubs appear here.</p>');
-  }
-  return top + `<div class="card">Coach reputation: <b>${k.reputation}</b> of 99</div>`
-    + (k.history.length ? scroll(head('<th>Season</th><td>Record</td><td>Place</td><td>Champion</td>') + k.history.map(h => `<tr><th>${h.year} · ${esc(club(h.club).short)}</th><td>${h.wins}-${h.losses}</td><td>${h.place}</td><td>${h.champion ? esc(club(h.champion).short) : '—'}</td></tr>`).join('')) : '<p>Finish a season to build a history.</p>');
-}
-
-function playerStats(s: Season, p: Player) {
-  const now = allStats(s)[p.id], per = (v: number, g: number) => (v / g).toFixed(1);
-  const row = (label: string, g: number, pts: number, reb: number, ast: number) => `<tr><th>${label}</th><td>${g}</td><td>${per(pts, g)}</td><td>${per(reb, g)}</td><td>${per(ast, g)}</td></tr>`;
-  const past = [...(s.career.seasons?.[p.id] ?? [])].reverse(), awards = s.career.awards?.[p.id] ?? [];
-  // In the offseason this year's numbers are already part of the career.
-  const rows = (now?.g && s.stage !== 'offseason' ? row('This season', now.g, now.pts, now.reb, now.ast) : '') + past.map(x => row(`${x.year} · ${esc(x.club)}`, x.g, x.pts, x.reb, x.ast)).join('');
-  return (rows ? scroll(head('<th>Season</th><td>G</td><td>PTS</td><td>REB</td><td>AST</td>') + rows) : '<p>No games played yet.</p>')
-    + (awards.length ? `<h2>Awards</h2>` + scroll([...awards].reverse().map(a => `<tr><th>${esc(a)}</th></tr>`).join('')) : '');
-}
-
-function youthView(s: Season) {
-  const list = [...A.academy(s)].sort((a, b) => overall(b) - overall(a)), at = s.career.academyLevel ?? 0;
-  return (flash ? `<p class="card" role="status">${esc(flash)}</p>` : '')
-    + `<div class="card"><label>Academy investment<select id="academy">${A.LEVELS.map((l, i) => `<option value="${i}"${i === at ? ' selected' : ''}>${l.name}: ${l.intake} new players a summer, ${l.cost ? `${M.money(Math.round(s.economy.salaryBudget * l.cost / 10) * 10)} a season` : 'free'}</option>`).join('')}</select></label>`
-    + `<p><small>More money and a better youth coach bring more promising players. At ${A.LAST_AGE} a player must be promoted or he leaves when the season starts.</small></p></div>`
-    + (list.length ? list.map(p => `<div class="card"><div class="row"><b>${esc(p.name)} <small>${p.pos}, age ${p.age}</small></b>${chip(overall(p))}</div>`
-      + `<div class="row"><small>Potential <span class="warn">${'★'.repeat(A.stars(p))}</span>${'☆'.repeat(5 - A.stars(p))}</small>${p.age >= A.LAST_AGE ? '<small class="warn">Last chance</small>' : ''}</div>`
-      + `<details><summary>Ratings</summary><div class="groups">${Object.entries(GROUPS).map(([title, group]) => `<div class="card"><h3>${title}</h3>${group.map(a => `<div class="rating"><span>${words(a)}</span>${chip(p.ratings[a])}</div>`).join('')}</div>`).join('')}</div></details>`
-      + `<div class="pair"><button data-promote="${p.id}">Promote · ${M.money(A.promotionSalary(p))}</button><button class="ghost" data-drop="${p.id}">Let him go</button></div></div>`).join('') : '<p>The academy is empty until next summer.</p>');
-}
-
-function team(s: Season) {
-  const c = s.world.clubs.find(x => x.id === s.club)!, total = Object.values(s.lineup.minutes).reduce((a, b) => a + b, 0);
-  const players = [...c.players].sort((a, b) => Number(s.lineup.starters.includes(b.id)) - Number(s.lineup.starters.includes(a.id)) || overall(b) - overall(a));
-  const away = D.loanedOut(s), youthTeam = !isNBA(s), view = current('team', ['squad', 'tactics', 'roles', 'ratings', ...(youthTeam ? ['academy'] : [])]);
-  const top = seg('team', [['squad', 'Squad'], ['tactics', 'Tactics'], ['roles', 'Roles'], ['ratings', 'Ratings'], ...(youthTeam ? [['academy', 'Youth'] as [string, string]] : [])]);
-  if (view === 'academy') return top + youthView(s);
-  if (view === 'tactics') return top + planView(s) + `<div class="card"><h2>Game plan</h2><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">`
-    + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
-    + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
-    + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
-    + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(plan).join('')
-    + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label><label>Intensity<select id="intensity">${Object.entries(C.INTENSITY).map(([k, v]) => `<option value="${k}"${k === (s.career.intensity ?? 'normal') ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label><p><small>Hard training develops players faster but injures more of them. Rest tired players.</small></p></div>`;
-  if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts.</p><div class="card grid">`
-    + players.map(p => `<label>${esc(p.name)} · ${p.pos}<select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
-      `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
-  if (view === 'ratings') return top + scroll(head(`<th>Player</th>${ATTRIBUTES.map(a => `<td>${words(a)}</td>`).join('')}`) + players.map(p => `<tr><th>${pname(p)}</th>${ATTRIBUTES.map(a => `<td>${chip(p.ratings[a])}</td>`).join('')}</tr>`).join(''));
-  return top + `<div class="row"><small>Starters <b class="${s.lineup.starters.length === 5 ? '' : 'warn'}">${s.lineup.starters.length}/5</b> · Minutes <b class="${total === gameMinutes(c) * 5 ? '' : 'warn'}">${total}/${gameMinutes(c) * 5}</b></small></div>`
-    + scroll(head('<th>Player</th><td>Start</td><td>Min</td><td>OVR</td><td>Mood</td><td class="x">Age</td><td class="x">Height</td><td class="x">Salary</td><td class="x">Years</td>') + players.map(p =>
-      `<tr><th>${pname(p)}${s.economy.contracts[p.id].loan ? ' <small>loan</small>' : ''}</th><td><input type="checkbox" aria-label="Start ${esc(p.name)}" data-start="${p.id}"${s.lineup.starters.includes(p.id) ? ' checked' : ''}></td><td><input type="number" inputmode="numeric" min="0" max="${gameMinutes(c)}" aria-label="Minutes ${esc(p.name)}" data-min="${p.id}" value="${s.lineup.minutes[p.id] ?? 0}"></td><td>${chip(overall(p))}</td><td>${moodChip(morale(s, p.id))}</td><td class="x">${p.age}</td><td class="x">${p.height}</td><td class="x">${M.money(s.economy.contracts[p.id].salary)}</td><td class="x">${s.economy.contracts[p.id].years}</td></tr>`).join(''))
-    + (away.length ? `<h2>Out on loan</h2>` + scroll(away.map(x => `<tr><th>${pname(x.p)}</th><td>${tag(x.club.id)}</td><td>${chip(overall(x.p))}</td></tr>`).join('')) : '')
-    + `<button class="ghost" data-act="auto">Reset to coach's pick</button>`;
-}
-
-const ROUND_NAMES: Record<string, string> = { playin: 'Play-in', playoffs: 'Quarterfinals', semis: 'Semifinals', final: 'Final', QF: 'Quarterfinals', SF: 'Semifinals', F: 'Final', R1: 'First round', R2: 'Second round' };
-/** The knockout games of a competition, one column for each round. */
-function bracket(games: Game[], names: Record<string, string> = {}) {
-  const columns = new Map<string, Map<string, Game[]>>();
-  for (const g of games) {
-    const round = g.series?.match(/^(R\d|QF|SF|F)/)?.[1] ?? g.stage;
-    const ties = columns.get(round) ?? columns.set(round, new Map()).get(round)!, id = g.series ?? `${g.home}-${g.away}`;
-    (ties.get(id) ?? ties.set(id, []).get(id)!).push(g);
-  }
-  if (!columns.size) return '';
-  return `<div class="bracket">` + [...columns].map(([round, ties]) => `<div><h3>${names[round] ?? ROUND_NAMES[round] ?? round}</h3>` + [...ties.values()].map(list => {
-    const [a, b] = [list[0].home, list[0].away], played = list.filter(g => g.hs !== undefined);
-    const wins = (id: string) => played.filter(g => (g.hs! > g.as! ? g.home : g.away) === id).length;
-    const row = (id: string) => `<div class="${id === s_club() ? 'me' : ''}"><span>${tag(id)}</span><b>${played.length ? wins(id) : ''}</b></div>`;
-    const scores = played.map(g => (g.home === a ? `${g.hs}–${g.as}` : `${g.as}–${g.hs}`)).join(', ');
-    return `<div class="tie">${row(a)}${row(b)}${scores ? `<small>${scores}</small>` : ''}</div>`;
-  }).join('') + `</div>`).join('') + `</div>`;
-}
-const s_club = () => season!.club;
-
-function euro(s: Season) {
-  const groups = euroGroups(s), mine = (id: string) => (id === s.club ? 'me' : '');
-  // Your group first.
-  groups.sort((a, b) => Number(b.rows.some(r => r.id === s.club)) - Number(a.rows.some(r => r.id === s.club)));
-  const ties = s.ec!.games.filter(g => g.stage !== 'regular');
-  const knockout = ties.length ? '<h2>Knockout</h2>' + bracket(ties, { playoffs: 'Quarterfinals' }) : '';
-  return knockout + groups.map(g => `<h2>EuroCup group ${g.name}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + g.rows.map((r, i) =>
-    `<tr class="${i < 4 ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
-}
-
-function champions(s: Season) {
-  const mine = (id: string) => (id === s.club ? 'me' : '');
-  const groups = championsGroups(s).sort((a, b) => Number(b.rows.some(r => r.id === s.club)) - Number(a.rows.some(r => r.id === s.club)));
-  const ties = s.cl!.games.filter(g => g.stage !== 'regular' && !/^R16/.test(g.series!));
-  const knockout = ties.length ? '<h2>Knockout</h2>' + bracket(ties, CL_NAMES) : '';
-  return knockout + groups.map(g => `<h2>Champions League ${g.title}</h2>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + g.rows.map((r, i) =>
-    `<tr class="${i < g.through ? 'po' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
-}
-
-function nbaTable(s: Season) {
-  const mine = (id: string) => (id === s.club ? 'me' : '');
-  const playoffs = s.lt!.games.filter(g => g.stage !== 'regular');
-  const rounds = playoffs.length ? '<h2>Playoffs</h2>' + bracket(playoffs, { playoffs: 'First round', semis: 'Conference finals', final: 'NBA Finals' }) : '';
-  // Your conference first.
-  const own = s.world.clubs.find(c => c.id === s.club)!.conf!;
-  return rounds + [own, own === 'E' ? 'W' as const : 'E' as const].map(c => `<h2>${c === 'E' ? 'Eastern' : 'Western'} Conference</h2><p>Places 1–6 go to the playoffs, 7–10 to the play-in.</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + conference(s, c).map((r, i) =>
-    `<tr class="${i < 6 ? 'po' : i < 10 ? 'pi' : ''} ${mine(r.id)}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''))).join('');
-}
-
-function table(s: Season) {
-  const league = (title: string, note: string, rows: ReturnType<typeof standings>, po: number, pi: number) => `<h2>${esc(title)}</h2><p>${note}</p>` + scroll(head('<th>Club</th><td>W</td><td>L</td><td>+/-</td>') + rows.map((r, i) =>
-    `<tr class="${i < po ? 'po' : i < pi ? 'pi' : ''}${r.id === s.club ? ' me' : ''}"><th>${i + 1}. ${tag(r.id)}</th><td>${r.w}</td><td>${r.l}</td><td>${r.pf - r.pa}</td></tr>`).join(''));
-  const knockouts = s.games.filter(g => g.stage !== 'regular');
-  const el = (knockouts.length ? '<h2>Playoffs</h2>' + bracket(knockouts, { semis: 'Final Four', final: 'Final' }) : '') + league(s.lt ? s.world.competition : 'Standings', 'Places 1–6 go to the playoffs, 7–10 to the play-in.', standings(s), 6, 10);
-  if (!s.lt) return el;
-  if (s.nation === 'nba') return nbaTable(s);
-  const order: [string, string][] = primary(s) === 'lt' ? [['lt', country(s).label], ['el', 'Continental'], ['cup', 'Cup']] : [['el', 'Continental'], ['lt', country(s).label], ['cup', 'Cup']];
-  if (s.cl) {
-    if (s.world.clubs.find(c => c.id === s.club)!.cl) order.splice(1, 0, ['cl', 'Champions']);
-    else order.push(['cl', 'Champions']);
-  }
-  if (s.ec) {
-    // Your own competitions come first.
-    if (s.world.clubs.find(c => c.id === s.club)!.ec) order.splice(1, 0, ['ec', 'EuroCup']);
-    else order.push(['ec', 'EuroCup']);
-  }
-  const view = current('table', order.map(o => o[0]));
-  const body = view === 'el' ? el : view === 'ec' ? euro(s) : view === 'cl' ? champions(s) : view === 'lt' ? (s.lt.games.some(g => g.stage !== 'regular') ? '<h2>Playoffs</h2>' + bracket(s.lt.games.filter(g => g.stage !== 'regular')) : '') + league(ltName(), 'Places 1–8 go to the playoffs.', ltStandings(s), 8, 8)
-    : `<h2>${cupName()}</h2>` + bracket(s.cup!.games.filter(g => g.series !== 'Group')) + (s.cup!.games.length ? '' : `<p>The best eight after round ${cupAfter(s)} of the league play for the cup.</p>`) + scroll(s.cup!.games.map(g => `<tr class="${g.home === s.club || g.away === s.club ? 'me' : ''}"><th>${g.series!.replace(/(QF|SF)(\d)/, '$1 $2')}: ${esc(club(g.home).short)} – ${esc(club(g.away).short)}</th><td>${g.hs === undefined ? '' : `${g.hs}-${g.as}`}</td></tr>`).join(''));
-  return seg('table', order) + body;
-}
-
-const dayName = (t: number, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
 const monthOf = (t: number) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth();
 let calMonth: number | undefined;
 
@@ -572,12 +361,6 @@ function market(s: Season) {
     + scroll(head(`<th>Player</th><td>OVR</td><td>Age</td><td>${from === 'free' ? 'Value' : 'Price'}</td>`) + sorted.map(p =>
       `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}</th><td>${chip(M.known(s, p, 'overall'))}</td><td>${p.age}</td><td>${M.money(from === 'free' ? M.value(p) : M.buyout(s, p.id))}</td></tr>`).join(''));
 }
-
-const GROUPS = {
-  Scoring: ['layup','dunk','post','midRange','threePoint','freeThrow'], Playmaking: ['passing','handling','vision','offIQ'],
-  Defense: ['perimeterD','interiorD','steal','block','defIQ'], Rebounding: ['offReb','defReb'],
-  Physical: ['speed','strength','jumping','stamina'], Mental: ['composure','workRate','teamwork','leadership'],
-} as const;
 
 function moodCard(s: Season, p: Player) {
   const role = roleOf(s, p), promise = s.career.promises?.[p.id];
@@ -867,9 +650,7 @@ function newCoach() {
   screen = 'coach'; newPicker();
   pickLeague = profile.nat in NATIONS ? profile.nat : pickLeague;
 }
-const choices = (list: [string, string][], value: string) => list.map(([v, label]) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const rulesSelect = (value: K.Rules) => `<label>Reputation limits<select id="rules">${choices(Object.entries(K.RULES), value)}</select></label>`;
-const nationalities = (): [string, string][] => [...Object.entries(NATIONS).filter(([k]) => k !== 'int').map(([k, n]): [string, string] => [k, k === 'nba' ? 'United States' : n.label]), ['other', 'Other']];
 function coachScreen() {
   const p = profile;
   return `<div class="narrow"><button class="ghost back" data-act="menu">← Main menu</button><h1>Your coach</h1><div class="card"><div class="grid">`
@@ -935,7 +716,7 @@ function render() {
     app.innerHTML = picker();
     return;
   }
-  const views = { home, team, market, finances, table, games, leaders, history };
+  const views = { home, team: (s: Season) => team(s, flash), market, finances, table, games, leaders, history };
   const labels: Record<string, string> = { home: 'Home', team: 'Squad', market: 'Market', games: 'Calendar', table: 'Tables', finances: 'Club', leaders: 'Leaders', history: 'History' };
   const main = ['home', 'team', 'market', 'games'];
   const p = open ? M.findPlayer(season, open) : undefined, mine = club(season.club), g = season.stage === 'offseason' || finished(season) || season.economy.fired ? undefined : nextFixture(season)?.game;
@@ -1037,7 +818,7 @@ app.addEventListener('click', e => {
   }
   if (who && season) { open = who; more = false; flash = ''; sub.player = T.talkFor(season, who) ? 'contract' : 'ratings'; offerRole = T.talkFor(season, who)?.want?.role ?? 'rotation'; offerYears = undefined; render(); scrollTo(0, 0); return; }
   if (to || act === 'back') { open = undefined; flash = ''; }
-  if (b.dataset.start && preview) { K.hire(preview, { ...profile, name: profile.name.trim() || 'Coach' }, profileRules); season = preview; preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; save(); keepBackup(); }
+  if (b.dataset.start && preview) { K.hire(preview, { ...profile, name: profile.name.trim() || 'Coach' }, profileRules); setSeason(preview); preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; save(); keepBackup(); }
   else if (to) tab = to;
   else if (act === 'back') { render(); return; }
   else if (!season) return;
@@ -1164,7 +945,7 @@ app.addEventListener('change', e => {
 });
 document.getElementById('portrait')?.addEventListener('click', () => document.body.classList.add('portrait-ok'));
 void Store.restore(db).then(({ save: v, warning }) => {
-  if (v) { season = v.season; last = v.last; keepBackup(); }
+  if (v) { setSeason(v.season); last = v.last; keepBackup(); }
   if (warning) { note = warning; menuNote = warning; }
   render();
 });
