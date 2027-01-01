@@ -7,13 +7,13 @@ const key = (n: number) => `bm-slot-${n}`;
 async function through(bytes: BlobPart, stream: CompressionStream | DecompressionStream) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 }
-async function pack(text: string) {
+export async function pack(text: string) {
   const bytes = await through(text, new CompressionStream('gzip'));
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
-const unpack = async (data: string) => new TextDecoder().decode(await through(Uint8Array.from(atob(data), c => c.charCodeAt(0)), new DecompressionStream('gzip')));
+export const unpack = async (data: string) => new TextDecoder().decode(await through(Uint8Array.from(atob(data), c => c.charCodeAt(0)), new DecompressionStream('gzip')));
 
 function read(n: number): Stored | undefined {
   try { const raw = localStorage.getItem(key(n)); return raw ? JSON.parse(raw) : undefined; } catch { return; }

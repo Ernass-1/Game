@@ -2,6 +2,8 @@ import { advanceDay, playToday, gameToday, today, DAY , summerDay } from '../src
 import * as T from '../src/engine/talks.ts';
 import { daysLeft } from '../src/engine/injuries.ts';
 import * as Slots from './slots.ts';
+import * as Store from './storage.ts';
+import { readSave } from '../src/engine/savefile.ts';
 import * as Sys from '../src/engine/system.ts';
 import * as Fac from '../src/engine/facilities.ts';
 import { defaultLineup } from '../src/engine/match.ts';
@@ -20,7 +22,7 @@ import { yourAwards } from '../src/engine/records.ts';
 import { morale, mood, complaints, canTalk, talk, roleOf, recentMinutes, expectedMinutes, leader, EXPECTED } from '../src/engine/morale.ts';
 import { staff, staffCost, candidates, hire, STAFF, STAFF_ROLES, type StaffRole } from '../src/engine/staff.ts';
 import data from '../src/data/database.json';
-import { newSeason, upgradeSave, liveMatch, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
+import { newSeason, liveMatch, pending, standings, finished, ROUNDS, type Season, type Game } from '../src/engine/season.ts';
 import { inEL, playable, inLeague, primary, ltStandings, allStats, cupAfter, clubNation, NATIONS, home as country } from '../src/engine/domestic.ts';
 import { fixtures, gameDate, nextFixture, type Fixture } from '../src/engine/calendar.ts';
 import * as M from '../src/engine/market.ts';
@@ -32,8 +34,8 @@ import * as K from '../src/engine/coach.ts';
 import { ROLES, roleFit, type Role } from '../src/engine/roles.ts';
 import { ATTRIBUTES, type Database, type MatchResult, type Player, type TeamResult, type Tactics } from '../src/engine/types.ts';
 
-const base = data as Database, KEY = 'bm-save-1', NAMES = 'bm-names-1';
-let pack: N.NamePack | undefined, db = base, screen: 'menu'|'coach'|'clubs'|'game'|'save'|'load'|'settings' = 'menu', slotNote = '', naming = false, nameNote: string[] = [];
+const base = data as Database, NAMES = 'bm-names-1';
+let pack: N.NamePack | undefined, db = base, screen: 'menu'|'coach'|'clubs'|'game'|'save'|'load'|'settings' = 'menu', slotNote = '', naming = false, nameNote: string[] = [], menuNote = '';
 try { const raw = localStorage.getItem(NAMES); if (raw) { pack = JSON.parse(raw); db = N.namedDatabase(base, pack); } } catch { /* use the default names */ }
 function setNames(next?: N.NamePack) {
   pack = next; db = N.namedDatabase(base, pack);
@@ -72,10 +74,37 @@ let open: string | undefined, from = 'free', flash = '', offerRole: M.Role = 'ro
 let swap = { with: '', give: new Set<string>(), get: new Set<string>() };
 
 let season: Season | undefined, last: MatchResult | undefined, tab = 'home', note = '';
-try { const raw = localStorage.getItem(KEY); if (raw) { const v = JSON.parse(raw); if (v.season) { season = upgradeSave(db, v.season); last = v.last; } } } catch { /* start fresh */ }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ season, last })); note = ''; }
-  catch { note = 'Progress could not be saved on this device.'; }
+  if (!season) return;
+  note = '';
+  Store.autosave({ season, last }, () => { note = 'Progress could not be saved on this device.'; render(); });
+}
+const keepBackup = () => { if (season) void Store.backup({ season, last }); };
+/** Puts a career that has been read back on screen. */
+function adopt(loaded: Season, result?: MatchResult) {
+  season = loaded; last = result;
+  N.renameSeason(loaded, base, pack, last);
+  coach = undefined; draft = undefined; liveNote = '';
+  if (loaded.live) { coach = liveMatch(loaded); if (!coach) delete loaded.live; }
+  tab = 'home'; open = undefined;
+}
+/** The career as a file, to keep somewhere safe or move to another device. */
+function exportSave() {
+  if (!season) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ season, last })], { type: 'application/json' }));
+  a.download = `basketball-manager-${club(season.club).short.toLowerCase()}-${season.career.year}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  slotNote = `Career file: ${a.download}. Look in your downloads.`;
+}
+async function importSave(file: File) {
+  try {
+    const v = readSave(db, await file.text());
+    adopt(v.season, v.last);
+    screen = 'game'; slotNote = ''; save(); keepBackup();
+  } catch (e) { slotNote = e instanceof Error ? e.message : 'That file could not be read.'; }
+  render(); scrollTo(0, 0);
 }
 
 const ltName = () => (season ? country(season).league : ''), cupName = () => (season ? country(season).cup : '');
@@ -737,6 +766,7 @@ if (season?.live) { coach = liveMatch(season); if (!coach) delete season.live; }
 function menu() {
   const mine = season && club(season.club);
   return `<div class="start"><div class="title"><span class="ball"></span><h1>Basketball Manager</h1><p>Run a club, coach the games, build a dynasty.</p></div><div class="choices">`
+    + (menuNote ? `<p class="warn" role="status">${esc(menuNote)}</p>` : '')
     + (season && mine ? `<button data-act="resume">Continue<small>${esc(mine.name)} · ${esc(stageName(season))}</small></button>` : '')
     + `<button class="${season ? 'ghost' : ''}" data-act="newgame">New career</button><button class="ghost" data-act="load">Load game</button></div></div>`
     + `<button class="gear" data-act="settings" aria-label="Settings">${GEAR}</button>`;
@@ -755,7 +785,9 @@ function slotScreen(saving: boolean) {
     + (slotNote ? `<p class="card" role="status">${esc(slotNote)}</p>` : '')
     + Slots.list().map((info, i) => `<div class="card slot"><div><b>${info ? esc(info.club) : `Slot ${i + 1}`}</b><small>${info ? `${esc(info.stage)}<br>Saved ${esc(info.saved)}` : 'Empty'}</small></div>`
       + (saving ? `<button data-save="${i + 1}">${info ? 'Overwrite' : 'Save'}</button>` : info ? `<button data-load="${i + 1}">Load</button>` : '')
-      + (info ? `<button class="ghost" data-erase="${i + 1}">Delete</button>` : '') + `</div>`).join('') + `</div>`;
+      + (info ? `<button class="ghost" data-erase="${i + 1}">Delete</button>` : '') + `</div>`).join('')
+    + (saving ? `<div class="card"><h2>Career file</h2><p>A copy you can keep elsewhere or move to another device.</p><button class="ghost" data-act="export">Export career</button></div>`
+      : `<div class="card"><label>Load a career file<input type="file" id="save-file" accept=".json,application/json"></label></div>`) + `</div>`;
 }
 
 async function saveTo(n: number) {
@@ -768,14 +800,10 @@ async function saveTo(n: number) {
 async function loadFrom(n: number) {
   const raw = await Slots.load(n);
   try {
-    const v = JSON.parse(raw!);
-    const loaded = upgradeSave(db, v.season);
-    season = loaded; last = v.last;
-    N.renameSeason(loaded, base, pack, last);
-    coach = undefined; draft = undefined; liveNote = '';
-    if (loaded.live) { coach = liveMatch(loaded); if (!coach) delete loaded.live; }
-    tab = 'home'; open = undefined; screen = 'game'; save();
-  } catch { slotNote = 'That save could not be read.'; }
+    const v = readSave(db, raw ?? '');
+    adopt(v.season, v.last);
+    screen = 'game'; save(); keepBackup();
+  } catch (e) { slotNote = e instanceof Error ? e.message : 'That save could not be read.'; }
   render(); scrollTo(0, 0);
 }
 
@@ -809,6 +837,7 @@ function tick() {
   save();
   if (why || sim.left <= 0) { simNote = [why, tally(run)].filter(Boolean).join('. '); sim = undefined; if (why) { tab = 'home'; sub.home = 'now'; open = undefined; } }
   else sim.timer = window.setTimeout(tick, autoGames ? 200 : 450);
+  if (!sim) keepBackup();
   render();
 }
 
@@ -923,6 +952,7 @@ app.addEventListener('click', e => {
   const wasSimming = !!sim, stopped = sim; stopSim();
   const wasWatching = watching; stopWatching();
   if (act === 'pause') { render(); return; }
+  if (act === 'export') { exportSave(); render(); return; }
   if (act === 'watch') { if (!wasWatching) { sub.live = 'court'; if (animating()) { watching = true; render(); } else watch(); } return; }
   if (act === 'stop') { if (sim === undefined && wasSimming) simNote = tally(stopped!); render(); return; }
   if (act === 'sim') { if (!wasSimming) startSim(); return; }
@@ -998,7 +1028,7 @@ app.addEventListener('click', e => {
   }
   if (who && season) { open = who; more = false; flash = ''; sub.player = T.talkFor(season, who) ? 'contract' : 'ratings'; offerRole = T.talkFor(season, who)?.want?.role ?? 'rotation'; offerYears = undefined; render(); scrollTo(0, 0); return; }
   if (to || act === 'back') { open = undefined; flash = ''; }
-  if (b.dataset.start && preview) { K.hire(preview, { ...profile, name: profile.name.trim() || 'Coach' }, profileRules); season = preview; preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; }
+  if (b.dataset.start && preview) { K.hire(preview, { ...profile, name: profile.name.trim() || 'Coach' }, profileRules); season = preview; preview = undefined; last = undefined; coach = undefined; tab = 'home'; screen = 'game'; save(); keepBackup(); }
   else if (to) tab = to;
   else if (act === 'back') { render(); return; }
   else if (!season) return;
@@ -1063,6 +1093,7 @@ app.addEventListener('change', e => {
   }
   if (el.id === 'league') { pickLeague = el.value; pickSearch = ''; newPicker(); render(); return; }
   if (el.id === 'edit-club') { editing = el.value; nameNote = []; render(); return; }
+  if (el.id === 'save-file') { const f = el.files?.[0]; if (f) void importSave(f); return; }
   if (el.id === 'file') {
     const f = el.files?.[0];
     if (f && f.size > N.MAX_SIZE) { nameNote = ['The file is too large.']; render(); }
@@ -1123,4 +1154,8 @@ app.addEventListener('change', e => {
   save(); render();
 });
 document.getElementById('portrait')?.addEventListener('click', () => document.body.classList.add('portrait-ok'));
-render();
+void Store.restore(db).then(({ save: v, warning }) => {
+  if (v) { season = v.season; last = v.last; keepBackup(); }
+  if (warning) { note = warning; menuNote = warning; }
+  render();
+});
