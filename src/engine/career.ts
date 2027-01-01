@@ -1,3 +1,4 @@
+import { pace, fade, mentor } from './growth.ts';
 import { chemistry, chemistryBoost } from './chemistry.ts';
 import { endTalks, prune } from './talks.ts';
 import { trait, by } from './traits.ts';
@@ -153,10 +154,11 @@ export function develop(s: Season, share: number, rng: Rng) {
     const own = c?.id === s.club;
     const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
     const room = p.hidden.potential - before;
-    const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
     const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) * (hasStyle(s, 'developer') ? 1.12 : 1) * intensity(s).growth : 1;
-    const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching * by(p, { professional: 1.15, lazy: 0.8, competitive: 1.05 }) : 0;
-    const decline = p.age >= 31 ? (p.age - 30) * 0.8 * by(p, { professional: 0.85, lazy: 1.15 }) : 0;
+    const growth = room > 0 ? Math.max(0, room * pace(p) * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching * by(p, { professional: 1.15, lazy: 0.8, competitive: 1.05 })
+      // Hunger matters as much as talent, and a good veteran alongside helps.
+      * (1 + (p.hidden.ambition - 60) / 300) * (c && mentor(p, c.players) ? 1.12 : 1) : 0;
+    const decline = fade(p) * by(p, { professional: 0.85, lazy: 1.15 });
     for (const a of ATTRIBUTES) {
       const weight = focus.length === 0 ? 1 : focus.includes(a) ? 2 : 0.75;
       const loss = decline * (PHYSICAL.includes(a) ? 2 : 0.55);

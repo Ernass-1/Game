@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { bloom, BLOOMS, mentor, pupils } from '../../src/engine/growth.ts';
 import { goal, GOALS } from '../../src/engine/goals.ts';
 import { listed, wantsOut } from '../../src/engine/morale.ts';
 import { bond } from '../../src/engine/chemistry.ts';
@@ -131,6 +132,15 @@ export function moodCard(s: Season, p: Player) {
     + (canTalk(s, p) ? talkButtons(s, p) : '') + `</div>`;
 }
 
+/** When he blooms, and who in the squad is teaching him or learning from him. */
+function development(s: Season, p: Player) {
+  const squad = s.world.clubs.find(c => c.players.some(x => x.id === p.id))?.players ?? [];
+  const b = BLOOMS[bloom(p)], teacher = mentor(p, squad), taught = pupils(p, squad);
+  return `<p><b>Development:</b> ${b.label}. <small>${b.hint}</small></p>`
+    + (teacher ? `<p><b>Mentor:</b> ${esc(teacher.name)} is helping him along.</p>` : '')
+    + (taught.length ? `<p><b>Mentoring:</b> ${taught.map(x => esc(x.name)).join(', ')}</p>` : '');
+}
+
 export function player(s: Season, p: Player) {
   const owner = M.clubOf(s, p.id), own = owner?.id === s.club, c = s.economy.contracts[p.id];
   const intro = `<button class="ghost" data-act="back">← Back</button><h2>${esc(p.name)}</h2><p>${p.pos}, age ${p.age}, ${p.height} cm · ${owner ? tag(owner.id) : 'Free agent'}<br>Overall ${range(M.known(s, p, 'overall'))}`
@@ -155,5 +165,5 @@ export function player(s: Season, p: Player) {
     return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
   }).join('') + `</div>`).join('');
   const view = current('player', ['ratings', 'contract', 'stats']);
-  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + (known ? development(s, p) : '') + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
 }
