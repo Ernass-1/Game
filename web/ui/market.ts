@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { nerve, NERVES } from '../../src/engine/nerve.ts';
 import { couldPlay } from '../../src/engine/positions.ts';
 import { settlingLeft } from '../../src/engine/settling.ts';
 import { ROLES, preferredRole, preferredPace } from '../../src/engine/roles.ts';
@@ -170,5 +171,5 @@ export function player(s: Season, p: Player) {
     return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
   }).join('') + `</div>`).join('');
   const view = current('player', ['ratings', 'contract', 'stats']);
-  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + (known ? `<p><b>Likes to play:</b> ${ROLES[preferredRole(p)].label}${preferredPace(p) ? `, at a ${preferredPace(p)} pace` : ''}</p>` + development(s, p) : '') + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + (known ? `<p><b>Likes to play:</b> ${ROLES[preferredRole(p)].label}${preferredPace(p) ? `, at a ${preferredPace(p)} pace` : ''}</p>` + `<p><b>Under pressure:</b> ${NERVES[nerve(p)].label}. <small>${NERVES[nerve(p)].hint}</small></p>` + development(s, p) : '') + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
 }

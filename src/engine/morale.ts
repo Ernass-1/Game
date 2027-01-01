@@ -1,3 +1,4 @@
+import { nerve } from './nerve.ts';
 import { preferredRole, preferredPace } from './roles.ts';
 import { goal } from './goals.ts';
 import { bond } from './chemistry.ts';
@@ -42,6 +43,8 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
   const all = (k.morale ??= {}), recent = (k.recent ??= {}), promises = (k.promises ??= {}), talked = (k.talked ??= {});
   const calm = edge(s, 'assistant'), boss = leader(s), bossMood = boss ? morale(s, boss.id) : START;
   const news = (text: string) => s.economy.news.unshift(text);
+  k.streak = won ? 0 : (k.streak ?? 0) + 1;
+  if (k.streak === 4) news('Four defeats in a row. Heads are starting to drop.');
   for (const p of roster(s)) {
     if (talked[p.id] && --talked[p.id] <= 0) delete talked[p.id];
     if (k.injuries[p.id]) continue; // nobody complains about minutes from the treatment table
@@ -59,6 +62,8 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
       if (given) change += given === preferredRole(p) ? 0.15 : -0.3;
       if (pace && s.tactics.pace !== 'normal') change += s.tactics.pace === pace ? 0.1 : -0.2;
     }
+    // A bad run weighs on some far more than others.
+    if ((k.streak ?? 0) >= 3) change += { clutch: 0.1, steady: -0.2, nervy: -0.6 }[nerve(p)];
     // A friend in the room helps, and someone he cannot stand wears on him.
     for (const other of roster(s)) if (other !== p) { const x = bond(p, other); change += x === 'friends' ? 0.15 : x === 'dislike' ? -0.25 : 0; }
     if (short > 5) change -= Math.min(2.5, short / 5) * (0.6 + p.hidden.ambition / 150) * by(p, { ambitious: 1.25 });

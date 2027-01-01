@@ -495,7 +495,7 @@ app.addEventListener('click', e => {
   if (job && season) { C.takeJob(season, job); ui.flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {
     if (season.lineup.starters.length !== 5) tab = 'team';
-    else { season.live = { v: 6, at: 0, actions: [] }; ui.coach = liveMatch(season); ui.draft = undefined; ui.liveNote = ''; sub.live = 'court'; lastStep = 0; resetCourt(); if (!ui.coach) delete season.live; }
+    else { season.live = { v: 7, at: 0, actions: [] }; ui.coach = liveMatch(season); ui.draft = undefined; ui.liveNote = ''; sub.live = 'court'; lastStep = 0; resetCourt(); if (!ui.coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
   if (season && b.dataset.draft !== undefined) { ui.flash = draftPick(season, b.dataset.draft || undefined).text; save(); render(); return; }

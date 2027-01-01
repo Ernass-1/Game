@@ -51,6 +51,7 @@ export interface Career {
   press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+  /** Defeats in a row. */ streak?: number;
   /** The season in which each player last changed position. */ moved?: Record<string, number>;
   /** The club each player was last seen at, and games left for the newcomers to settle. */ at?: Record<string, string>; settling?: Record<string, number>;
   /** Your players who have asked to leave, and those you have put up for sale. */

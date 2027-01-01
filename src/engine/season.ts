@@ -206,6 +206,7 @@ function setup(s: Season, g: Game): Match {
     ...((!s.live || (s.live.v ?? 0) >= 4) && s.plan && { homePlan: isHome ? s.plan : undefined, awayPlan: isAway ? s.plan : undefined }),
     aiPress: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 3,
     noBreaks: (isHome || isAway) && !!s.live && (s.live.v ?? 0) < 6,
+    big: g.stage !== 'regular' || s.slot === 'cup', noNerves: (isHome || isAway) && !!s.live && (s.live.v ?? 0) < 7,
     ai: s.live && !s.live.v && (isHome || isAway) ? undefined : [!isHome, !isAway],
   });
 }
