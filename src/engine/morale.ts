@@ -1,4 +1,5 @@
 import { hasStyle } from './coach.ts';
+import { trait, by } from './traits.ts';
 import { isNBA } from './cap.ts';
 // How your players feel: playing time against what they expect, results, promises and leaders.
 import { overall, roster, findPlayer, type Role, type Reply } from './market.ts';
@@ -45,10 +46,12 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     const average = (recent[p.id] = recentMinutes(s, p) * 0.75 + minutes * 0.25);
     const before = morale(s, p.id), short = expected - average;
     let change = won ? 0.6 : -0.6;
-    if (short > 5) change -= Math.min(2.5, short / 5) * (0.6 + p.hidden.ambition / 150);
+    if (short > 5) change -= Math.min(2.5, short / 5) * (0.6 + p.hidden.ambition / 150) * by(p, { ambitious: 1.25 });
     else change += (68 - before) * 0.08 + 0.2;
     if (boss && boss.id !== p.id) change += bossMood >= 70 ? 0.3 : bossMood < UNHAPPY ? -0.6 : 0;
     change *= change < 0 ? 1 - calm : 1 + calm * 0.5;
+    // Some take everything to heart, and some hardly notice.
+    change *= change < 0 ? by(p, { temperamental: 1.4, team: 0.7 }) : by(p, { temperamental: 1.25 });
     if (hasStyle(s, 'motivator')) change = change < 0 ? change * 0.75 : change * 1.25 + 0.15;
     let now = before + change;
     const promise = promises[p.id];
@@ -82,7 +85,7 @@ export function talk(s: Season, id: string, how: 'promise'|'explain'): Reply {
     all[id] = clamp(morale(s, id) + 12);
     return { ok: true, text: `You promised ${p.name} about ${minutes} minutes a game over the next ${PROMISE_GAMES} games.` };
   }
-  const accepts = p.ratings.teamwork >= 70;
+  const accepts = trait(p) === 'team' || (trait(p) !== 'temperamental' && p.ratings.teamwork >= 70);
   all[id] = clamp(morale(s, id) + (accepts ? 8 : -6));
   (k.talked ??= {})[id] = 8;
   return { ok: true, text: accepts ? `${p.name} accepts that he has to earn his minutes.` : `${p.name} did not like hearing that.` };

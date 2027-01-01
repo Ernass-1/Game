@@ -1,4 +1,5 @@
 import { endTalks, prune } from './talks.ts';
+import { trait, by } from './traits.ts';
 import { heal, DAY } from './injuries.ts';
 import { facility, type Facility } from './facilities.ts';
 import { qualify } from './qualify.ts';
@@ -148,8 +149,8 @@ export function develop(s: Season, share: number, rng: Rng) {
     const room = p.hidden.potential - before;
     const base = p.age <= 20 ? 0.34 : p.age <= 23 ? 0.25 : p.age <= 26 ? 0.14 : p.age <= 29 ? 0.04 : 0;
     const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) * (hasStyle(s, 'developer') ? 1.12 : 1) * intensity(s).growth : 1;
-    const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching : 0;
-    const decline = p.age >= 31 ? (p.age - 30) * 0.8 : 0;
+    const growth = room > 0 ? Math.max(0, room * base * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching * by(p, { professional: 1.15, lazy: 0.8, competitive: 1.05 }) : 0;
+    const decline = p.age >= 31 ? (p.age - 30) * 0.8 * by(p, { professional: 0.85, lazy: 1.15 }) : 0;
     for (const a of ATTRIBUTES) {
       const weight = focus.length === 0 ? 1 : focus.includes(a) ? 2 : 0.75;
       const loss = decline * (PHYSICAL.includes(a) ? 2 : 0.55);
@@ -256,7 +257,8 @@ export function startOffseason(s: Season) {
     const con = e.contracts[p.id];
     if (--con.years > 0) continue;
     if (c.id === s.club) {
-      if (p.hidden.loyalty + rng.int(0, 60) < p.hidden.ambition || morale(s, p.id) < 30) k.refused.push(p.id);
+      const attached = p.hidden.loyalty + (trait(p) === 'loyal' ? 25 : trait(p) === 'ambitious' ? -10 : 0);
+      if (attached + rng.int(0, 60) < p.hidden.ambition || morale(s, p.id) < 30) k.refused.push(p.id);
     } else if (rng.chance(0.72) && p.age < 35) { con.salary = M.value(p); con.years = rng.int(1, 3); }
     else M.move(s, p.id, undefined);
   }

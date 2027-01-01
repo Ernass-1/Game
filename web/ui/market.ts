@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { trait, TRAITS } from '../../src/engine/traits.ts';
 import * as T from '../../src/engine/talks.ts';
 import * as Trade from '../../src/engine/trade.ts';
 import * as D from '../../src/engine/deals.ts';
@@ -128,6 +129,7 @@ export function player(s: Season, p: Player) {
     + (c?.bonus ? `<br>Playoff bonus ${M.money(c.bonus)}` : '') + (c?.nba ? '<br>NBA exit clause' : '') + (c?.option ? '<br>Club option for an extra season' : '') + (c?.release ? `<br>Release clause ${M.money(c.release)}` : '')
     + (c?.temp ? `<br>Short-term cover for ${esc(M.findPlayer(s, c.temp)?.name ?? 'an injured player')}` : '')
     + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : '');
+  const t = trait(p), known = own || (s.economy.knowledge[p.id] ?? 0) >= 0.5;
   let html = '';
   const inj = s.career.injuries[p.id];
   if (inj) html += `<div class="card"><b class="warn">${inj.name}</b>: out for ${daysLeft(inj.until, today(s))} days.`
@@ -144,5 +146,5 @@ export function player(s: Season, p: Player) {
     return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
   }).join('') + `</div>`).join('');
   const view = current('player', ['ratings', 'contract', 'stats']);
-  return intro + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
 }

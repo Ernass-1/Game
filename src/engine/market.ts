@@ -1,4 +1,5 @@
 import { facility } from './facilities.ts';
+import { by } from './traits.ts';
 import { isNBA, room, salaryCap, midLevel, midLevelLeft, minimumSalary } from './cap.ts';
 import { Rng } from './rng.ts';
 import { defaultLineup } from './match.ts';
@@ -187,9 +188,9 @@ export function asking(s: Season, p: Player, role: Role): number {
   const gap = levels.indexOf(fair) - levels.indexOf(role); // positive: offered less than he deserves
   const roleFactor = gap > 0 ? 1 + gap * (0.1 + p.hidden.ambition / 600) : 1 + gap * 0.05;
   const appeal = 1 + (73 - me.strength) * 0.012; // weaker clubs must pay more
-  const stay = clubOf(s, p.id)?.id === s.club ? 1 - p.hidden.loyalty / 700 : 1;
+  const stay = clubOf(s, p.id)?.id === s.club ? (1 - p.hidden.loyalty / 700) * by(p, { loyal: 0.92 }) : 1;
   const sulk = clubOf(s, p.id)?.id === s.club ? 1 + Math.max(0, 60 - morale(s, p.id)) * 0.005 : 1;
-  return round10(value(p) * roleFactor * appeal * stay * sulk * 1.02);
+  return round10(value(p) * roleFactor * appeal * stay * sulk * by(p, { ambitious: 1.06 }) * 1.02);
 }
 
 /** The fee that buys a player out of his contract. */

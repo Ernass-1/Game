@@ -17,7 +17,8 @@ test('a benched star grows unhappy and a kept promise wins him back', () => {
     l.minutes[sub.id] += l.minutes[star.id]; l.minutes[star.id] = 0;
   };
   sit();
-  for (let i = 0; i < 16; i++) { delete s.career.injuries[star.id]; playRound(s); }
+  // A team player takes longer to lose heart than others.
+  for (let i = 0; i < 30 && (i < 16 || Mo.morale(s, star.id) >= 40); i++) { delete s.career.injuries[star.id]; playRound(s); }
   assert.ok(Mo.morale(s, star.id) < 40, `morale ${Mo.morale(s, star.id)}`);
   assert.ok(Mo.complaints(s).some(p => p.id === star.id));
   assert.ok(Mo.moraleBoost(Mo.morale(s, star.id)) < 0);

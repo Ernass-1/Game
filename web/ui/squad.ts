@@ -1,4 +1,5 @@
 // The squad screen: line-up, tactics, roles, ratings and the youth academy.
+import { trait, TRAITS } from '../../src/engine/traits.ts';
 import * as Sys from '../../src/engine/system.ts';
 import * as D from '../../src/engine/deals.ts';
 import * as A from '../../src/engine/academy.ts';
@@ -71,7 +72,7 @@ export function youthView(s: Season, flash: string) {
     + `<p><small>More money and a better youth coach bring more promising players. At ${A.LAST_AGE} a player must be promoted or he leaves when the season starts.</small></p></div>`
     + (list.length ? list.map(p => `<div class="card"><div class="row"><b>${esc(p.name)} <small>${p.pos}, age ${p.age}</small></b>${chip(overall(p))}</div>`
       + `<div class="row"><small>Potential <span class="warn">${'★'.repeat(A.stars(p))}</span>${'☆'.repeat(5 - A.stars(p))}</small>${p.age >= A.LAST_AGE ? '<small class="warn">Last chance</small>' : ''}</div>`
-      + `<details><summary>Ratings</summary><div class="groups">${Object.entries(GROUPS).map(([title, group]) => `<div class="card"><h3>${title}</h3>${group.map(a => `<div class="rating"><span>${words(a)}</span>${chip(p.ratings[a])}</div>`).join('')}</div>`).join('')}</div></details>`
+      + `${trait(p) ? `<p><small><b>${TRAITS[trait(p)!].label}.</b> ${TRAITS[trait(p)!].hint}</small></p>` : ''}<details><summary>Ratings</summary><div class="groups">${Object.entries(GROUPS).map(([title, group]) => `<div class="card"><h3>${title}</h3>${group.map(a => `<div class="rating"><span>${words(a)}</span>${chip(p.ratings[a])}</div>`).join('')}</div>`).join('')}</div></details>`
       + `<div class="pair"><button data-promote="${p.id}">Promote · ${M.money(A.promotionSalary(p))}</button><button class="ghost" data-drop="${p.id}">Let him go</button></div></div>`).join('') : '<p>The academy is empty until next summer.</p>');
 }
 

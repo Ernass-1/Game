@@ -1,5 +1,6 @@
 import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
 import { Rng } from './rng.ts';
+import { trait, by, type Trait } from './traits.ts';
 import { ROLES, roleBonus, type Role } from './roles.ts';
 import { DEFAULT_TACTICS, type Attribute, type Club, type Act, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
 
@@ -13,7 +14,7 @@ export const TUNE = {
   nba: { possession: 13.3, threes: 1.12, blocks: 1.3, floorFoul: 0.12, shootFoul: 1.17, turnover: 0.91, offReb: -0.07 },
 };
 type Shot = 'rim'|'post'|'mid'|'three';
-interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role }
+interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; trait?: Trait }
 interface Side {
   club: Club; tac: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
   manual: boolean; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
@@ -50,7 +51,7 @@ function makeSide(club: Club, tac: Tactics, rng: Rng, lineup = defaultLineup(clu
   const first = new Set(lineup.starters);
   const order = [...club.players].sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || (lineup.minutes[b.id] ?? 0) - (lineup.minutes[a.id] ?? 0));
   const squad = order.map((p, i): P => ({
-    p, energy: 100, on: i < 5, target: (lineup.minutes[p.id] ?? 0) * 60 * length / gameMinutes(club), form: rng.normal(0, (110 - p.hidden.consistency) / 14),
+    p, energy: 100, on: i < 5, target: (lineup.minutes[p.id] ?? 0) * 60 * length / gameMinutes(club), form: rng.normal(0, (110 - p.hidden.consistency) / 14) * by(p, { professional: 0.6 }), trait: trait(p),
     line: { id:p.id, name:p.name, pos:p.pos, sec:0, pts:0, m2:0,a2:0,m3:0,a3:0,ftm:0,fta:0, oreb:0,dreb:0,ast:0,stl:0,blk:0,tov:0,pf:0 },
   }));
   return { club, tac, squad, score: 0, quarters: [], fouls: 0, manual: false, boost: 0, boostLeft: 0, timeouts: 0, lateTimeouts: 0, matchups: {}, double: '', goTo: '', fouling: true };
@@ -85,7 +86,8 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   const NATURAL = { usage: 1, pass: 1, three: 1, drive: 1, post: 1 };
   const spec = (x: P) => (x.role ? ROLES[x.role] : NATURAL);
   const rate = (s: 0|1, x: P, a: Attribute) =>
-    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
+    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
+  const lateAndClose = () => period >= 4 && clock < 300 && Math.abs(sides[0].score - sides[1].score) <= 8;
   const on = (s: 0|1) => sides[s].squad.filter(x => x.on);
   const avg = (s: 0|1, a: Attribute) => { const f = on(s); return f.reduce((t, x) => t + rate(s, x, a), 0) / f.length; };
   const log = (side: 0|1, text: string, act?: Act) => { if (opts.log !== false) events.push({ period, clock: Math.max(0, Math.round(clock)), side, text, score: [sides[0].score, sides[1].score], ...(act && { act }) }); };
@@ -295,7 +297,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     // A double team makes the target's shots harder and leaves a team mate open.
     if (d.double && on(off).some(q => q.p.id === d.double)) edge += x.p.id === d.double ? -0.06 : 0.022;
 
-    const fouled = rng.chance(TUNE.shootFoul[shot] * (long ? TUNE.nba.shootFoul : 1) * (130 - defender.p.ratings.defIQ) / 60 * (1 + hard * 0.2));
+    const fouled = rng.chance(TUNE.shootFoul[shot] * (long ? TUNE.nba.shootFoul : 1) * (130 - defender.p.ratings.defIQ) / 60 * (1 + hard * 0.2) * (defender.trait === 'temperamental' ? 1.25 : 1));
     if (!fouled && rng.chance(TUNE.block[shot] * (long ? TUNE.nba.blocks : 1) * Math.pow(rate(def, defender, 'block') / 65, 2))) {
       const blocker = rng.weighted(on(def), q => Math.pow(rate(def, q, 'block') / 60, 4));
       blocker.line.blk++; if (shot === 'three') x.line.a3++; else x.line.a2++;
