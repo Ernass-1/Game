@@ -9,6 +9,8 @@ export const TUNE = {
   turnover: 0.152, stealShare: 0.51, floorFoul: 0.17, shootFoul: { rim: 0.172, post: 0.15, mid: 0.055, three: 0.02 },
   block: { rim: 0.066, post: 0.05, mid: 0.02, three: 0.005 }, offReb: 0.33, assist: 0.61,
   homeEdge: 1.6, possession: 14.7,
+  // The 48-minute game is played faster, with more threes and blocks and fewer fouls away from the shot.
+  nba: { possession: 13.3, threes: 1.12, blocks: 1.3, floorFoul: 0.12, shootFoul: 1.17, turnover: 0.91, offReb: -0.07 },
 };
 type Shot = 'rim'|'post'|'mid'|'three';
 interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role }
@@ -183,7 +185,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
 
   function rebound(off: 0|1): 0|1 {
     const def = (1 - off) as 0|1;
-    const pOff = TUNE.offReb + (avg(off, 'offReb') - avg(def, 'defReb')) * 0.004 - (sides[def].tac.defense === 'zone' ? -0.015 : 0)
+    const pOff = TUNE.offReb + (long ? TUNE.nba.offReb : 0) + (avg(off, 'offReb') - avg(def, 'defReb')) * 0.004 - (sides[def].tac.defense === 'zone' ? -0.015 : 0)
       + (sides[off].tac.glass === 'crash' ? 0.05 : sides[off].tac.glass === 'back' ? -0.05 : 0);
     const side = rng.chance(pOff) ? off : def;
     const attr: Attribute = side === off ? 'offReb' : 'defReb';
@@ -219,12 +221,12 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const fast = chance > 0 && rng.chance(chance);
     broke = undefined;
     const quick = fast ? { fast: true } : {};
-    const time = fast ? rng.int(3, 7) : secondChance ? rng.int(4, 12) : Math.min(24, Math.max(4, rng.normal(TUNE.possession * pace, 4)));
+    const time = fast ? rng.int(3, 7) : secondChance ? rng.int(4, 12) : Math.min(24, Math.max(4, rng.normal((long ? TUNE.nba.possession : TUNE.possession) * pace, 4)));
     if (time >= clock) { if (clock < 3) { elapse(clock); return flip; } }
     elapse(time);
 
     const handler = rng.weighted(on(off), q => Math.pow(q.p.tendencies.pass * spec(q).pass, 2) * rate(off, q, 'handling'));
-    const pTov = TUNE.turnover * (secondChance || fast ? 0.5 : 1) - (rate(off, handler, 'handling') - 70) * 0.0012
+    const pTov = TUNE.turnover * (long ? TUNE.nba.turnover : 1) * (secondChance || fast ? 0.5 : 1) - (rate(off, handler, 'handling') - 70) * 0.0012
       + (avg(def, 'steal') - 70) * 0.0015 + (o.tac.pace === 'fast' ? 0.012 : o.tac.pace === 'slow' ? -0.01 : 0)
       + (press && !fast ? 0.022 : 0) + (cover === 'trap' ? 0.025 * k : 0) + hard * 0.009
       + (play === 'iso' ? -0.01 : play === 'offball' ? 0.006 : play === 'post' ? 0.004 : 0);
@@ -237,7 +239,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       } else log(off, `${loser.p.name} turns it over`, { k: 'tov', off, p: loser.p.id, ...quick });
       return flip;
     }
-    if (rng.chance(TUNE.floorFoul * (1 + hard * 0.32) + (cover === 'hedge' ? 0.01 * k : 0))) {
+    if (rng.chance((long ? TUNE.nba.floorFoul : TUNE.floorFoul) * (1 + hard * 0.32) + (cover === 'hedge' ? 0.01 * k : 0))) {
       foul(def); substitute();
       if (d.fouls >= 5) {
         const x = rng.pick(on(off));
@@ -260,7 +262,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const r = spec(x), f = o.tac.focus;
     const t = { three: x.p.tendencies.three * r.three, drive: x.p.tendencies.drive * r.drive, post: x.p.tendencies.post * r.post };
     const w: Record<Shot, number> = {
-      three: Math.pow(t.three / 60, 1.6) * 46 * (f === 'outside' ? 1.25 : f === 'inside' ? 0.75 : 1) * (d.tac.defense === 'zone' ? 1.18 : 1) * (play === 'offball' ? 1.2 : 1),
+      three: Math.pow(t.three / 60, 1.6) * 46 * (f === 'outside' ? 1.25 : f === 'inside' ? 0.75 : 1) * (d.tac.defense === 'zone' ? 1.18 : 1) * (play === 'offball' ? 1.2 : 1) * (long ? TUNE.nba.threes : 1),
       rim: t.drive * 0.62 * (f === 'inside' ? 1.15 : f === 'outside' ? 0.88 : 1) * (d.tac.defense === 'zone' ? 0.85 : 1) * (play === 'pnr' ? 1.15 : 1),
       post: t.post * 0.27 * (f === 'inside' ? 1.35 : f === 'outside' ? 0.7 : 1) * (play === 'post' ? 1.8 : 1),
       mid: play === 'iso' ? 16 : 11,
@@ -293,8 +295,8 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     // A double team makes the target's shots harder and leaves a team mate open.
     if (d.double && on(off).some(q => q.p.id === d.double)) edge += x.p.id === d.double ? -0.06 : 0.022;
 
-    const fouled = rng.chance(TUNE.shootFoul[shot] * (130 - defender.p.ratings.defIQ) / 60 * (1 + hard * 0.2));
-    if (!fouled && rng.chance(TUNE.block[shot] * Math.pow(rate(def, defender, 'block') / 65, 2))) {
+    const fouled = rng.chance(TUNE.shootFoul[shot] * (long ? TUNE.nba.shootFoul : 1) * (130 - defender.p.ratings.defIQ) / 60 * (1 + hard * 0.2));
+    if (!fouled && rng.chance(TUNE.block[shot] * (long ? TUNE.nba.blocks : 1) * Math.pow(rate(def, defender, 'block') / 65, 2))) {
       const blocker = rng.weighted(on(def), q => Math.pow(rate(def, q, 'block') / 60, 4));
       blocker.line.blk++; if (shot === 'three') x.line.a3++; else x.line.a2++;
       log(def, `${blocker.p.name} blocks ${x.p.name}`, { k: 'block', off, p: x.p.id, o: blocker.p.id, spot: shot, ...quick });
