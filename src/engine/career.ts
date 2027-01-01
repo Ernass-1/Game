@@ -137,10 +137,12 @@ const PHYSICAL: Attribute[] = ['speed','jumping','stamina','strength','dunk'];
 export function develop(s: Season, share: number, rng: Rng) {
   const mine: { name: string; change: number }[] = [];
   const all = [...s.world.clubs.flatMap(c => c.players.map(p => ({ p, c: c as Club | undefined }))), ...s.world.freeAgents.map(p => ({ p, c: undefined }))];
+  // Club quality counts against the rest of the world, so that a world which improves does not feed on itself.
+  const usual = s.world.clubs.reduce((t, c) => t + c.strength, 0) / s.world.clubs.length;
   for (const { p, c } of all) {
     const before = M.overall(p), t = allStats(s)[p.id];
     const minutes = t && t.g ? t.sec / 60 / Math.max(t.g, 10) : c ? 4 : 2;
-    const effort = (p.ratings.workRate - 65) / 100 + Math.min(minutes, 28) / 28 - 0.5 + (c ? (c.strength - 72) / 60 : -0.2);
+    const effort = (p.ratings.workRate - 65) / 100 + Math.min(minutes, 28) / 28 - 0.5 + (c ? (c.strength - usual) / 60 : -0.2);
     const own = c?.id === s.club;
     const focus = FOCUS[own ? s.career.plans[p.id] ?? s.career.training : 'balanced'];
     const room = p.hidden.potential - before;
@@ -177,7 +179,7 @@ export function youth(s: Season, rng: Rng, n: number, pos: Position, o: { level?
   return {
     id: o.id ?? `y${s.career.year}-${n}`, name, age: rng.int(...(o.age ?? [18, 20])), pos, height: big ? rng.int(203, 216) : guard ? rng.int(183, 198) : rng.int(196, 205),
     ratings: Object.fromEntries(ATTRIBUTES.map(a => [a, clamp(level + fit(a) + rng.normal(0, 6))])) as Player['ratings'],
-    hidden: { potential: clamp(rng.normal(o.potential ?? 75, 8)), consistency: clamp(rng.normal(58, 12)), injuryProneness: clamp(rng.normal(40, 15)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
+    hidden: { potential: clamp(rng.normal(o.potential ?? 68, 8)), consistency: clamp(rng.normal(58, 12)), injuryProneness: clamp(rng.normal(40, 15)), ambition: clamp(rng.normal(60, 15)), loyalty: clamp(rng.normal(55, 15)) },
     tendencies: { three: clamp(rng.normal(big ? 30 : 65, 10)), drive: clamp(rng.normal(55, 12)), post: clamp(rng.normal(big ? 65 : 25, 10)), pass: clamp(rng.normal(pos === 'PG' ? 80 : 45, 10)) },
   };
 }
@@ -337,6 +339,20 @@ export function startNextSeason(s: Season, db?: Database): boolean {
     if (!pick) continue;
     M.move(s, pick.id, c.id, { salary: M.value(pick), years: rng.int(1, 2) });
     if (mine) k.report.push(`${pick.name} was signed to complete your squad.`);
+  }
+  // Computer clubs never start a season without cover at every position.
+  for (const c of order) for (const pos of ['PG','SG','SF','PF','C'] as const) {
+    if (c.id === s.club || c.players.some(p => p.pos === pos)) continue;
+    if (c.players.length >= M.MAX_ROSTER) {
+      // A full squad lets go of the weakest man where it has the most.
+      const count = (p: Player) => c.players.filter(x => x.pos === p.pos).length;
+      const out = [...c.players].sort((a, b) => count(b) - count(a) || M.overall(a) - M.overall(b))[0];
+      M.move(s, out.id, undefined);
+    }
+    const pick = s.world.freeAgents.filter(p => p.pos === pos).sort((a, b) => M.overall(b) - M.overall(a))[0]
+      ?? youth(s, rng, s.world.clubs.indexOf(c), pos, { id: `c${k.year}-${c.id}-${pos}` });
+    if (!s.world.freeAgents.includes(pick)) s.world.freeAgents.push(pick);
+    M.move(s, pick.id, c.id, { salary: M.value(pick), years: rng.int(1, 2) });
   }
   for (const c of s.world.clubs) c.strength = Math.round(squadLevel(c) + k.baseline[c.id]);
   M.fixLineup(s);

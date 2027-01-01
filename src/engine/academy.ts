@@ -25,7 +25,7 @@ function intake(s: Season, rng: Rng, ages: [number, number][], tag: string): Pla
   const club = s.world.clubs.find(c => c.id === s.club)!, strong = (club.strength - 72) * 0.25, first = rng.int(0, 4);
   return ages.map((age, i) => youth(s, rng, i, POSITIONS[(first + i) % 5], {
     id: `a${s.career.year}${tag}-${s.club}-${i}`, age,
-    level: 43 + strong + level(s).bonus * 0.5, potential: 71 + strong + level(s).bonus + edge(s, 'youth') * 20,
+    level: 43 + strong + level(s).bonus * 0.5, potential: 66 + strong + level(s).bonus + edge(s, 'youth') * 20,
   }));
 }
 

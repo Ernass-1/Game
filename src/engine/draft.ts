@@ -27,7 +27,7 @@ export function startDraft(s: Season) {
     top.push(rng.weighted(left, id => 15 - lottery.indexOf(id)));
   }
   const positions: Position[] = ['PG','SG','SF','PF','C'];
-  const pool = Array.from({ length: 70 }, (_, i) => youth(s, rng, i, positions[rng.int(0, 4)], { level: 78 - i * 0.3, potential: 90 - i * 0.35, age: [19, 22], id: `d${s.career.year}-${i}` }));
+  const pool = Array.from({ length: 70 }, (_, i) => youth(s, rng, i, positions[rng.int(0, 4)], { level: 76 - i * 0.3, potential: 87 - i * 0.35, age: [19, 22], id: `d${s.career.year}-${i}` }));
   s.draft = { pool, order: [...top, ...worstFirst.filter(id => !top.includes(id)), ...worstFirst], at: 0, picks: [] };
   runDraft(s);
 }
