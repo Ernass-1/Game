@@ -12,7 +12,8 @@ import type { Player } from '../../src/engine/types.ts';
 export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]!));
 export const club = (id: string) => (season?.world ?? db).clubs.find(c => c.id === id)!;
 export const dot = (c: { color: string; name: string }) => `<i style="background:${c.color}"></i>${esc(c.name)}`;
-export const tag = (id: string) => dot(club(id));
+/** A club's name that opens its squad. Use dot() inside another button. */
+export const tag = (id: string) => `<button class="link" data-squad="${id}">${dot(club(id))}</button>`;
 export const overall = (p: Player) => Math.round(M.overall(p));
 export const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
 export const LABELS: Record<string, string> = { offIQ: 'offensive IQ', defIQ: 'defensive IQ', perimeterD: 'perimeter defense', interiorD: 'interior defense', offReb: 'offensive rebounding', defReb: 'defensive rebounding' };

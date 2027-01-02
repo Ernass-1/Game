@@ -3,7 +3,7 @@ import { grade, why } from '../../src/engine/grades.ts';
 import { TONES, type Tone } from '../../src/engine/speech.ts';
 import { animating } from '../court.ts';
 import { isNBA } from '../../src/engine/cap.ts';
-import { esc, tag, current, seg, scroll, head } from './html.ts';
+import { esc, club, dot, current, seg, scroll, head } from './html.ts';
 import { PLANS } from './squad.ts';
 import { season, ui } from './state.ts';
 import type { Season } from '../../src/engine/season.ts';
@@ -14,7 +14,7 @@ import type { TeamResult, Tactics } from '../../src/engine/types.ts';
 export function box(t: TeamResult) {
   const rows = t.lines.filter(l => l.sec > 0).sort((a, b) => b.sec - a.sec).map(l =>
     `<tr><th>${esc(l.name)}</th><td>${Math.round(l.sec / 60)}</td><td><b>${l.pts}</b></td><td>${l.oreb + l.dreb}</td><td>${l.ast}</td><td>${l.m2}/${l.a2}</td><td>${l.m3}/${l.a3}</td><td>${l.ftm}/${l.fta}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.tov}</td><td>${l.pf}</td></tr>`).join('');
-  return `<h3>${tag(t.clubId)}</h3>` + scroll(head(`<th>Player</th><td>MIN</td><td>PTS</td><td>REB</td><td>AST</td><td>2P</td><td>3P</td><td>FT</td><td>STL</td><td>BLK</td><td>TO</td><td>PF</td>`) + rows)
+  return `<h3>${dot(club(t.clubId))}</h3>` + scroll(head(`<th>Player</th><td>MIN</td><td>PTS</td><td>REB</td><td>AST</td><td>2P</td><td>3P</td><td>FT</td><td>STL</td><td>BLK</td><td>TO</td><td>PF</td>`) + rows)
     + `<div class="card"><h3>Ratings</h3>${t.lines.filter(l => l.sec >= 300).map(l => [l, grade(l)] as const).sort((a, b) => b[1].mark - a[1].mark).map(([l, g]) => `<p><b>${g.mark.toFixed(1)}</b> ${esc(l.name)} <small>${esc(why(g))}</small></p>`).join('')}</div>`;
 }
 
@@ -24,7 +24,7 @@ export function liveScreen(s: Season, v: LiveView, side: 0|1) {
   const me = v.sides[side], opp = v.sides[1 - side as 0|1];
   const onCourt = new Set(me.players.filter(p => p.on).map(p => p.id)), chosen = ui.draft ?? onCourt;
   const option = (id: string, label: string, sel: string) => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(label)}</option>`;
-  const team = (i: 0|1) => `<div class="row"><span>${tag(v.sides[i].clubId)}<br><small>Team fouls ${v.sides[i].fouls} · Timeouts ${v.sides[i].timeouts}</small></span><b class="final">${(animating() && ui.boardBefore ? ui.boardBefore : v).score[i]}</b></div>`;
+  const team = (i: 0|1) => `<div class="row"><span>${dot(club(v.sides[i].clubId))}<br><small>Team fouls ${v.sides[i].fouls} · Timeouts ${v.sides[i].timeouts}</small></span><b class="final">${(animating() && ui.boardBefore ? ui.boardBefore : v).score[i]}</b></div>`;
   // While the court is still moving, the board shows the score from before the play.
   const shown = animating() && ui.boardBefore ? ui.boardBefore : v;
   let html = `<div class="card board"><small>${v.done && !animating() ? 'Final' : when(shown.period, shown.clock)}</small>${team(0)}${team(1)}</div>`;

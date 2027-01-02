@@ -147,7 +147,7 @@ function aiMoves(s: Season) {
     if (c.id === s.club || !rng.chance(c.players.length < 12 ? 0.8 : 0.04)) continue;
     improve(s, c, rng);
   }
-  s.economy.news.length = Math.min(s.economy.news.length, 15);
+  s.economy.news.length = Math.min(s.economy.news.length, 80);
 }
 
 export function move(s: Season, id: string, to: string | undefined, contract?: Contract) {

@@ -15,7 +15,7 @@ export const setSeason = (next: Season) => { season = next; };
 
 /** What the screens remember between redraws: choices, half-filled forms and messages. */
 export const ui = {
-  open: undefined as string | undefined, from: 'free', flash: '', posFilter: 'All', calMonth: undefined as number | undefined,
+  open: undefined as string | undefined, squad: undefined as string | undefined, from: 'free', flash: '', posFilter: 'All', calMonth: undefined as number | undefined,
   offerRole: 'rotation' as Role, offerYears: undefined as number | undefined,
   /** The two players being compared. */ compare: ['', ''] as [string, string],
   swap: { with: '', give: new Set<string>(), get: new Set<string>() },

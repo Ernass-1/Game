@@ -1,3 +1,4 @@
+import { squadPage, inbox, rules } from './ui/league.ts';
 import type { Tone } from '../src/engine/speech.ts';
 import { preview } from '../src/engine/preview.ts';
 import type { Focus } from '../src/engine/scouting.ts';
@@ -32,7 +33,7 @@ import { talkList, market, player, bids } from './ui/market.ts';
 import { finances } from './ui/club.ts';
 import { games, leaders } from './ui/calendar.ts';
 import { box, when, liveScreen } from './ui/live.ts';
-import { esc, club, tag, overall, chip, badge, talkButtons, sub, current, seg, pname, scroll, head, dayName, ltName, cupName } from './ui/html.ts';
+import { dot, esc, club, tag, overall, chip, badge, talkButtons, sub, current, seg, pname, scroll, head, dayName, ltName, cupName } from './ui/html.ts';
 import { table_, standingsNear, table } from './ui/tables.ts';
 import { myGame, team } from './ui/squad.ts';
 import { history } from './ui/history.ts';
@@ -192,7 +193,7 @@ function home(s: Season) {
   html += `<div class="stats"><div><b>${me.w}-${me.l}</b><small>Record</small></div><div><b>${pos}</b><small>Place</small></div><div><b class="${e.confidence < 25 ? 'lost' : ''}">${Math.round(e.confidence)}%</b><small>Board</small></div><div><b class="${e.cash < 0 ? 'lost' : ''}">${M.money(e.cash)}</b><small>Cash</small></div></div>`;
   if (lt) html += `<p><small>${ltName()}: ${lt[li].w}-${lt[li].l}, place ${li + 1} · Board goal: ${M.GOALS[e.goal].toLowerCase()}</small></p>`;
   else html += `<p><small>Board goal: ${M.GOALS[e.goal].toLowerCase()}</small></p>`;
-  if (e.news.length) html += `<p><small>Latest: ${esc(e.news[0])}</small></p>`;
+  if (e.news.length) html += `<p><small>Latest: ${esc(e.news[0])}</small> <button class="link" data-tab="inbox">Inbox ▸</button></p>`;
   return `<div class="cols"><div>${top}${html}</div><div>${standingsNear(s, 7)}</div></div>`;
 }
 
@@ -203,7 +204,7 @@ function summer(s: Season) {
   let html = `<div class="card"><small>Offseason ${k.year}</small>` + (ui.flash ? `<p role="status">${esc(ui.flash)}</p>` : '') + k.report.map(r => `<p>${esc(r)}</p>`).join('') + `</div>` + bids(s) + (T.talks(s).length && !fired ? `<h2>Talks</h2>` + talkList(s) : '') + (T.talks(s).some(T.waiting) && !fired ? '<button data-act="summerday">Next day ▸</button>' : '') + (s.draft && !fired ? draftView(s) : '')
     + `<h2>Awards</h2>` + scroll([['Champion', h.champion ? club(h.champion).name : '—'], ['MVP', h.mvp], ['Top scorer', h.scorer], ['Best defender', h.defender ?? '—'], ['Best young player', h.young]].map(([t, v]) => `<tr><th>${t}</th><td>${esc(v)}</td></tr>`).join(''));
   if (h.five) html += `<h2>All-League Five</h2>` + scroll(h.five.map((n, i) => `<tr><th>${['PG','SG','SF','PF','C'][i]}</th><td>${esc(n)}</td></tr>`).join(''));
-  if (k.offers.length) html += `<h2>Job offers</h2>` + k.offers.map(id => `<button class="ghost" data-job="${id}">Take the job: ${tag(id)}</button>`).join('');
+  if (k.offers.length) html += `<h2>Job offers</h2>` + k.offers.map(id => `<button class="ghost" data-job="${id}">Take the job: ${dot(club(id))}</button>`).join('');
   if (fired) return html + (k.offers.length ? '' : `<button data-act="restart">Start a new career</button>`);
   html += `<h2>Expiring contracts</h2><p>Tap a name to offer a new deal. Anyone unsigned leaves when the season starts.</p>`
     + (expiring.length ? scroll(expiring.map(p => `<tr><th>${pname(p)}</th><td>${p.age} y</td><td>${chip(overall(p))}</td><td>${k.refused.includes(p.id) ? 'Leaving' : 'Unsigned'}</td><td>${s.economy.contracts[p.id].option ? `<button class="ghost" data-option="${p.id}">Use option</button>` : ''}</td></tr>`).join('')) : '<p>Nobody is waiting for a contract.</p>');
@@ -430,8 +431,8 @@ function render() {
     app.innerHTML = picker();
     return;
   }
-  const views = { home, team: (s: Season) => team(s, ui.flash), market, finances, table, games, leaders, history };
-  const labels: Record<string, string> = { home: 'Home', team: 'Squad', market: 'Market', games: 'Calendar', table: 'Tables', finances: 'Club', leaders: 'Leaders', history: 'History' };
+  const views = { home, team: (s: Season) => team(s, ui.flash), market, finances, table: (s: Season) => table(s) + rules(s), games, inbox, leaders, history };
+  const labels: Record<string, string> = { home: 'Home', team: 'Squad', market: 'Market', games: 'Calendar', inbox: 'Inbox', table: 'Tables', finances: 'Club', leaders: 'Leaders', history: 'History' };
   const main = ['home', 'team', 'market', 'games'];
   const p = ui.open ? M.findPlayer(season, ui.open) : undefined, mine = club(season.club), g = season.stage === 'offseason' || finished(season) || season.economy.fired ? undefined : nextFixture(season)?.game;
   const item = (k: string, cls = '') => `<button class="${cls}" data-tab="${k}"${k === tab ? ' aria-current="page"' : ''}>${labels[k]}</button>`;
@@ -444,14 +445,14 @@ function render() {
   app.innerHTML = `<header class="top" style="--club:${mine.color}">${badge(mine.id)}<div><b>${esc(mine.name)}</b><small>${esc(date)}</small></div>${onward}</header>`
     + `<nav>${Object.keys(labels).map(k => item(k, main.includes(k) ? '' : 'more')).join('')}<button class="phone" data-more="1"${!main.includes(tab) ? ' aria-current="page"' : ''} aria-expanded="${more}">More</button><button class="more" data-act="save">Save game</button><button class="more" data-act="menu">Main menu</button></nav>`
     + (more ? `<div class="sheet">${Object.keys(labels).filter(k => !main.includes(k)).map(k => item(k)).join('')}<button data-act="save">Save game</button><button data-act="menu">Main menu</button></div>` : '') + `<div class="page">`
-    + (note ? `<p class="warn">${note}</p>` : '') + (p ? player(season, p) : views[tab as keyof typeof views](season))
+    + (note ? `<p class="warn">${note}</p>` : '') + (p ? player(season, p) : ui.squad ? squadPage(season, ui.squad) : views[tab as keyof typeof views](season))
     + `</div>`;
 }
 
 let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  const { club: pick, tab: to, act, player: who, job, sell, keep, month, sub: section, pos, counter, deals, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
+  const { club: pick, tab: to, act, player: who, squad: look, job, sell, keep, month, sub: section, pos, counter, deals, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
   // Any button stops the days passing.
   const wasSimming = !!sim, stopped = sim; stopSim();
   const wasWatching = ui.watching; stopWatching();
@@ -533,6 +534,10 @@ app.addEventListener('click', e => {
     return;
   }
   if (who && season) { ui.open = who; more = false; ui.flash = ''; sub.player = T.talkFor(season, who) ? 'contract' : 'ratings'; ui.offerRole = T.talkFor(season, who)?.want?.role ?? 'rotation'; ui.offerYears = undefined; render(); scrollTo(0, 0); return; }
+  if (look && season) { ui.squad = look; ui.open = undefined; ui.flash = ''; more = false; render(); scrollTo(0, 0); return; }
+  // Back from a player returns to the squad you were looking through.
+  if (act === 'back' && !ui.open) ui.squad = undefined;
+  if (to) ui.squad = undefined;
   if (to || act === 'back') { ui.open = undefined; ui.flash = ''; }
   if (b.dataset.start && career.preview) { K.hire(career.preview, { ...career.profile, name: career.profile.name.trim() || 'Coach' }, career.rules); setSeason(career.preview); career.preview = undefined; last = undefined; ui.coach = undefined; tab = 'home'; screen = 'game'; save(); keepBackup(); }
   else if (to) tab = to;

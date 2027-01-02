@@ -144,7 +144,7 @@ export function injuriesAfterRound(s: Season, stage: Stage, slot: Slot = 'el', n
     }
   }
   heal(s, now);
-  s.economy.news.length = Math.min(s.economy.news.length, 15);
+  s.economy.news.length = Math.min(s.economy.news.length, 80);
   if (main && stage === 'regular' && !s.career.developedHalf && (s.round === 20 || s.stage !== 'regular')) { develop(s, 0.4, rng); s.career.developedHalf = true; }
 }
 injuriesAfterRound.played = [] as { id: string; minutes: number }[];

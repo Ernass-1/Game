@@ -113,7 +113,7 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     if (before >= UNHAPPY && all[p.id] < UNHAPPY) news(`${p.name} is unhappy`);
   }
   requests(s);
-  s.economy.news.length = Math.min(s.economy.news.length, 15);
+  s.economy.news.length = Math.min(s.economy.news.length, 80);
 }
 
 export const wantsOut = (s: Season, id: string) => !!s.career.wantsOut?.includes(id);

@@ -387,7 +387,7 @@ export function resolve(s: Season, now = today(s)): string[] {
     if (note) { said.push(note); if (current) s.economy.news.unshift(note); }
   }
   s.talks = talks(s).filter(t => t.stage !== 'closed' || t.due > now);
-  s.economy.news.length = Math.min(s.economy.news.length, 15);
+  s.economy.news.length = Math.min(s.economy.news.length, 80);
   return said;
 }
 
