@@ -1,3 +1,4 @@
+import { improve } from './clubai.ts';
 import { drift } from './positions.ts';
 import { settlingLeft, settlingPenalty, record } from './settling.ts';
 import { pace, fade, mentor } from './growth.ts';
@@ -377,6 +378,9 @@ export function startNextSeason(s: Season, db?: Database): boolean {
     if (!s.world.freeAgents.includes(pick)) s.world.freeAgents.push(pick);
     M.move(s, pick.id, c.id, { salary: M.value(pick), years: rng.int(1, 2) });
   }
+  // The summer business: every club gets a go at its weak spots, in no fixed order.
+  for (const c of [...order].map(c => [rng.next(), c] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]))
+    if (c.id !== s.club) for (let i = 0; i < 2 && improve(s, c, rng); i++);
   for (const c of s.world.clubs) c.strength = Math.round(squadLevel(c) + k.baseline[c.id]);
   M.fixLineup(s);
   e.bids = []; e.friendlies = [];

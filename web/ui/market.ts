@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { philosophy, weakness, PHILOSOPHIES } from '../../src/engine/clubai.ts';
 import { regions, covered, speciality, SPECIALITIES, FOCUSES, type Focus } from '../../src/engine/scouting.ts';
 import { staff } from '../../src/engine/staff.ts';
 import { potential, shape, tips, price } from '../../src/engine/report.ts';
@@ -125,6 +126,7 @@ export function market(s: Season) {
   const sorted = list.filter(p => ui.posFilter === 'All' || p.pos === ui.posFilter).sort((a, b) => M.known(s, b, 'overall')[1] + M.known(s, b, 'overall')[0] - M.known(s, a, 'overall')[1] - M.known(s, a, 'overall')[0]);
   const options = [['free', 'Free agents'], ...s.world.clubs.filter(c => c.id !== s.club).map(c => [c.id, c.name])];
   return `<h2>Transfer market</h2>${top}<p>${M.windowOpen(s) ? s.stage === 'offseason' ? 'Summer window: open.' : `Window open until round ${M.DEADLINE}.` : 'The transfer window is closed.'} Scouts watching: ${s.economy.scouting.length} of ${M.maxScouted(s)}.</p>
+    ${ui.from === 'free' ? '' : (c => `<p><small>${esc(c.name)} ${PHILOSOPHIES[philosophy(c)]}. Weakest at ${weakness(c)}.</small></p>`)(s.world.clubs.find(c => c.id === ui.from)!)}
     <select id="from" aria-label="Show players from">${options.map(([v, t]) => `<option value="${v}"${v === ui.from ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     <div class="seg" role="group" style="margin-top:8px">${['All','PG','SG','SF','PF','C'].map(x => `<button data-pos="${x}" aria-pressed="${ui.posFilter === x}">${x}</button>`).join('')}</div>`
     + scroll(head(`<th>Player</th><td>OVR</td><td>Age</td><td>${ui.from === 'free' ? 'Value' : 'Price'}</td>`) + sorted.map(p =>

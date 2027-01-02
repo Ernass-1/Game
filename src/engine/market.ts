@@ -1,3 +1,4 @@
+import { improve } from './clubai.ts';
 import { travel, type Mission } from './scouting.ts';
 import { goal } from './goals.ts';
 import { facility } from './facilities.ts';
@@ -136,20 +137,13 @@ export function afterSecondary(s: Season, slot: Slot, played: Game[]) {
   e.confidence = Math.max(0, Math.min(100, e.confidence + (Number(won) - expected) * 3));
 }
 
-/** AI clubs occasionally replace their weakest player with a better free agent. */
+/** Now and then a computer club strengthens its weak spot. */
 function aiMoves(s: Season) {
   if (!windowOpen(s)) return;
   const rng = new Rng((s.seed + s.round * 104729) >>> 0);
   for (const c of s.world.clubs) {
     if (c.id === s.club || !rng.chance(c.players.length < 12 ? 0.8 : 0.04)) continue;
-    const worst = c.players.filter(p => !s.economy.contracts[p.id].loan).sort((a, b) => overall(a) - overall(b))[0];
-    const cap = payroll(s, c.id) * 0.12;
-    const target = s.world.freeAgents.filter(p => value(p) <= cap && (c.players.length < 12 || overall(p) > overall(worst) + 3) && !s.economy.scouting.includes(p.id) && !s.talks?.some(x => x.id === p.id))
-      .sort((a, b) => overall(b) - overall(a))[0];
-    if (!target) continue;
-    if (c.players.length >= 12) move(s, worst.id, undefined);
-    move(s, target.id, c.id, { salary: value(target), years: 1 });
-    s.economy.news.unshift(`${c.name} signed ${target.name}`);
+    improve(s, c, rng);
   }
   s.economy.news.length = Math.min(s.economy.news.length, 15);
 }
