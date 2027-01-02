@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { agent, standing, standingWord, MANNERS } from '../../src/engine/agents.ts';
 import { unwilling, dreamLabel } from '../../src/engine/wishes.ts';
 import { ATTRIBUTES, type Attribute } from '../../src/engine/types.ts';
 import { philosophy, weakness, PHILOSOPHIES } from '../../src/engine/clubai.ts';
@@ -180,8 +181,8 @@ function shortlistView(s: Season) {
 
 /** What his agent lets slip about where he wants to be. */
 function wishLine(s: Season, p: Player) {
-  const why = unwilling(s, p, s.club), where = dreamLabel(p);
-  return (where ? `<p><small>He has always wanted to play in ${where}.</small></p>` : '')
+  const why = unwilling(s, p, s.club), where = dreamLabel(p), rep = agent(p);
+  return `<p><small><b>Agent:</b> ${esc(rep.name)}, ${MANNERS[rep.manner].label.toLowerCase()}. ${MANNERS[rep.manner].hint} He ${standingWord(standing(s, p))}.</small></p>` + (where ? `<p><small>He has always wanted to play in ${where}.</small></p>` : '')
     + (why ? `<p class="warn">Unlikely to join you: he ${esc(why)}. Only far more money would change that.</p>` : '');
 }
 

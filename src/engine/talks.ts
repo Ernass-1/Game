@@ -1,4 +1,5 @@
 // Negotiations: clubs and players take a few days to answer, rivals bid against you, and either side can counter.
+import { agent, agentPrice, remember, MANNERS } from './agents.ts';
 import { clubNation } from './domestic.ts';
 import { unwilling, dream, PERSUADED } from './wishes.ts';
 import { askingFactor } from './coach.ts';
@@ -59,7 +60,7 @@ export function demand(s: Season, p: Player, role: M.Role, years: number, nba = 
   const me = s.world.clubs.find(c => c.id === s.club)!;
   // A man asks a little less to play where he has always wanted to.
   const wished = M.clubOf(s, p.id)?.id !== s.club && dream(p) && clubNation(me) === dream(p) ? 0.92 : 1;
-  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s) * wished * (1 - cityDraw(me) * 0.04));
+  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s) * wished * agentPrice(s, p) * (1 - cityDraw(me) * 0.04));
 }
 /** An offer as yearly money: a playoff bonus is not certain, a signing fee is spread over the deal. */
 export const worth = (t: Terms) => (t.salary + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years) * clauses(t);
@@ -239,6 +240,8 @@ export function withdraw(s: Season, id: string): M.Reply {
   const t = talkFor(s, id);
   if (!t || t.stage === 'closed') return no('There are no talks.');
   // Walking out of a haggle and straight back in is not on: they need a week.
+  const p = M.findPlayer(s, id);
+  if (p && t.stage === 'counter' && t.kind !== 'sale') remember(s, p, -1);
   if (t.tries && t.kind !== 'sale') { close(t, 'You walked away from the talks.', s); t.due = today(s) + 7 * DAY; }
   else s.talks = talks(s).filter(x => x !== t);
   return yes('You walked away from the talks.');
@@ -286,7 +289,9 @@ function pull(s: Season, p: Player, clubId: string) {
 }
 
 function playerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
-  const terms = t.terms!, need = demand(s, p, terms.role, terms.years, !!terms.nba), offer = worth(terms);
+  const terms = t.terms!, rep = agent(p), offer = worth(terms);
+  const upFront = rep.manner !== 'showman' ? 1 : (terms.signing ?? 0) >= terms.salary * 0.1 ? 0.95 : 1.04;
+  const need = demand(s, p, terms.role, terms.years, !!terms.nba) * upFront, limit = MAX_TRIES + MANNERS[rep.manner].tries;
   const mine = offer / need;
   // Rival money is judged against what he would want from a club of that standing.
   const rivals = t.rivals.filter(r => M.clubOf(s, p.id)?.id !== r.club)
@@ -297,9 +302,9 @@ function playerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
   if (why && mine < PERSUADED) return close(t, `${p.name} turned you down: he ${why}. Only far more money would change his mind.`, s);
   if (mine >= 0.97 && (!best || mine * (1 + rng.next() * 0.1) >= best.score)) return complete(s, t, p);
   t.tries++;
-  if (best && best.score > Math.max(mine, 0.97) && (t.tries >= MAX_TRIES || rng.chance(0.35))) return lose(s, t, best.r);
-  if (mine < 0.7) return close(t, `${p.name}'s agent called the offer far too low and left.`, s);
-  if (t.tries >= MAX_TRIES) return close(t, `${p.name} has ended the talks.`, s);
+  if (best && best.score > Math.max(mine, 0.97) && (t.tries >= limit || rng.chance(0.35))) return lose(s, t, best.r);
+  if (mine < 0.7) { remember(s, p, -3); return close(t, `${p.name}'s agent, ${rep.name}, called the offer far too low and left.`, s); }
+  if (t.tries >= limit) { remember(s, p, -1); return close(t, `${p.name} has ended the talks.`, s); }
   const ratio = Math.max(1, best ? best.score * 1.02 : 1);
   const years = t.tries > 1 || Math.abs(terms.years - wantedYears(p)) < 2 ? terms.years : wantedYears(p);
   const salary = round10(Math.max(0, demand(s, p, terms.role, years, !!terms.nba) * ratio / clauses(terms) - (terms.bonus ?? 0) * 0.6 - (terms.signing ?? 0) / years));
@@ -315,6 +320,7 @@ function complete(s: Season, t: Talk, p: Player) {
   if (problem) return close(t, `${p.name} agreed, but the deal fell through. ${problem}`, s);
   const { signing, ...rest } = terms;
   M.sign(s, p.id, rest, t.fee ?? 0, signing ?? 0);
+  remember(s, p, 2);
   close(t, t.kind === 'renew' ? `${p.name} signed a new ${terms.years}-year contract.` : `${p.name} has joined your club on a ${terms.years}-year contract.`, s, true);
 }
 

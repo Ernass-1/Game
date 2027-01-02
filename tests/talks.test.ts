@@ -59,7 +59,7 @@ test('rivals can win the race', () => {
   const s = rich(3), p = s.world.freeAgents[0];
   T.propose(s, p.id, { salary: Math.round(T.demand(s, p, 'bench', 2) * 0.8), years: 2, role: 'bench' });
   const t = T.talkFor(s, p.id)!;
-  t.rivals = [{ club: 'mad', fee: 0, salary: M.value(p) * 3, years: 3 }]; t.tries = 2;
+  t.rivals = [{ club: 'mad', fee: 0, salary: M.value(p) * 3, years: 3 }]; t.tries = T.MAX_TRIES; // enough for even the most patient agent
   T.resolve(s, today(s) + 9 * DAY);
   assert.equal(M.clubOf(s, p.id)?.id, 'mad');
 });
