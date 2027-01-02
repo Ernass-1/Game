@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { unwilling, dreamLabel } from '../../src/engine/wishes.ts';
 import { ATTRIBUTES, type Attribute } from '../../src/engine/types.ts';
 import { philosophy, weakness, PHILOSOPHIES } from '../../src/engine/clubai.ts';
 import { regions, covered, speciality, SPECIALITIES, FOCUSES, type Focus } from '../../src/engine/scouting.ts';
@@ -177,6 +178,13 @@ function shortlistView(s: Season) {
       + ATTRIBUTES.map(x => rating(words(x)[0].toUpperCase() + words(x).slice(1), x)).join(''));
 }
 
+/** What his agent lets slip about where he wants to be. */
+function wishLine(s: Season, p: Player) {
+  const why = unwilling(s, p, s.club), where = dreamLabel(p);
+  return (where ? `<p><small>He has always wanted to play in ${where}.</small></p>` : '')
+    + (why ? `<p class="warn">Unlikely to join you: he ${esc(why)}. Only far more money would change that.</p>` : '');
+}
+
 /** Where the scouting department is looking. */
 function missionCard(s: Season) {
   const m = s.economy.mission, option = (v: string, label: string, chosen: string) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${esc(label)}</option>`;
@@ -213,7 +221,7 @@ export function player(s: Season, p: Player) {
     + (c ? ` · ${M.money(c.salary)} a season, ${c.years > 0 ? `${c.years} year${c.years > 1 ? 's' : ''} left` : 'contract expired'}` : '')
     + (c?.bonus ? `<br>Playoff bonus ${M.money(c.bonus)}` : '') + (c?.nba ? '<br>NBA exit clause' : '') + (c?.option ? '<br>Club option for an extra season' : '') + (c?.release ? `<br>Release clause ${M.money(c.release)}` : '')
     + (c?.temp ? `<br>Short-term cover for ${esc(M.findPlayer(s, c.temp)?.name ?? 'an injured player')}` : '')
-    + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : `<button class="ghost" data-act="shortlist">${M.shortlisted(s, p.id) ? 'Remove from shortlist' : 'Add to shortlist'}</button>`);
+    + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : `<button class="ghost" data-act="shortlist">${M.shortlisted(s, p.id) ? 'Remove from shortlist' : 'Add to shortlist'}</button>` + wishLine(s, p));
   const t = trait(p), known = own || (s.economy.knowledge[p.id] ?? 0) >= 0.5;
   let html = '';
   const inj = s.career.injuries[p.id];

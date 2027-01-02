@@ -1,4 +1,6 @@
 // Negotiations: clubs and players take a few days to answer, rivals bid against you, and either side can counter.
+import { clubNation } from './domestic.ts';
+import { unwilling, dream, PERSUADED } from './wishes.ts';
 import { askingFactor } from './coach.ts';
 import { cityDraw } from './extras.ts';
 import { Rng } from './rng.ts';
@@ -54,7 +56,10 @@ function lengthFactor(p: Player, years: number) {
 /** What he would sign for: the salary for this role and length. */
 export function demand(s: Season, p: Player, role: M.Role, years: number, nba = D.wantsNba(p)) {
   const exit = D.wantsNba(p) && !nba ? 1.15 : nba ? 0.95 : 1;
-  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s) * (1 - cityDraw(s.world.clubs.find(c => c.id === s.club)!) * 0.04));
+  const me = s.world.clubs.find(c => c.id === s.club)!;
+  // A man asks a little less to play where he has always wanted to.
+  const wished = M.clubOf(s, p.id)?.id !== s.club && dream(p) && clubNation(me) === dream(p) ? 0.92 : 1;
+  return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s) * wished * (1 - cityDraw(me) * 0.04));
 }
 /** An offer as yearly money: a playoff bonus is not certain, a signing fee is spread over the deal. */
 export const worth = (t: Terms) => (t.salary + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years) * clauses(t);
@@ -287,6 +292,9 @@ function playerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
   const rivals = t.rivals.filter(r => M.clubOf(s, p.id)?.id !== r.club)
     .map(r => ({ r, score: r.salary / (M.value(p) * 1.02) * pull(s, p, r.club) / pull(s, p, s.club) })).sort((a, b) => b.score - a.score);
   const best = rivals[0];
+  // The clubs may have agreed, but he still has to want to come.
+  const why = t.kind === 'renew' ? undefined : unwilling(s, p, s.club);
+  if (why && mine < PERSUADED) return close(t, `${p.name} turned you down: he ${why}. Only far more money would change his mind.`, s);
   if (mine >= 0.97 && (!best || mine * (1 + rng.next() * 0.1) >= best.score)) return complete(s, t, p);
   t.tries++;
   if (best && best.score > Math.max(mine, 0.97) && (t.tries >= MAX_TRIES || rng.chance(0.35))) return lose(s, t, best.r);
