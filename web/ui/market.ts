@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { ATTRIBUTES, type Attribute } from '../../src/engine/types.ts';
 import { philosophy, weakness, PHILOSOPHIES } from '../../src/engine/clubai.ts';
 import { regions, covered, speciality, SPECIALITIES, FOCUSES, type Focus } from '../../src/engine/scouting.ts';
 import { staff } from '../../src/engine/staff.ts';
@@ -115,12 +116,13 @@ export function dealCard(s: Season, p: Player) {
 }
 
 export function market(s: Season) {
-  const tabs: [string, string][] = [['buy', 'Sign players'], ['tips', 'Scout tips'], ['talks', openTalks(s) ? `Talks (${openTalks(s)})` : 'Talks'], ...(isNBA(s) ? [['trade', 'Trade'] as [string, string]] : [])];
+  const tabs: [string, string][] = [['buy', 'Sign players'], ['tips', 'Scout tips'], ['list', 'Shortlist'], ['talks', openTalks(s) ? `Talks (${openTalks(s)})` : 'Talks'], ...(isNBA(s) ? [['trade', 'Trade'] as [string, string]] : [])];
   const top = seg('market', tabs), view = current('market', tabs.map(x => x[0]));
   if (view === 'trade') return `<h2>Trades</h2>` + top + tradeView(s);
   if (view === 'tips') return `<h2>Scout tips</h2>` + top + `<p>Young players your budget could reach. Their potential is the scouts’ estimate: send a scout from a player’s Talks tab to narrow it.</p>` + missionCard(s)
     + scroll(head(`<th>Player</th><td>OVR</td><td>Could be</td><td>Age</td><td>Price</td>`) + tips(s).map(p =>
       `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}<br><small>${shape(s, p).good.slice(0, 2).map(words).join(', ')}</small></th><td>${chip(M.known(s, p, 'overall'))}</td><td>${range(potential(s, p))}</td><td>${p.age}</td><td>${M.money(price(s, p))}</td></tr>`).join(''));
+  if (view === 'list') return `<h2>Shortlist</h2>` + top + shortlistView(s);
   if (view === 'talks') return `<h2>Talks</h2>` + top + bids(s) + talkList(s);
   const list = ui.from === 'free' ? s.world.freeAgents : s.world.clubs.find(c => c.id === ui.from)!.players;
   const sorted = list.filter(p => ui.posFilter === 'All' || p.pos === ui.posFilter).sort((a, b) => M.known(s, b, 'overall')[1] + M.known(s, b, 'overall')[0] - M.known(s, a, 'overall')[1] - M.known(s, a, 'overall')[0]);
@@ -151,6 +153,28 @@ export function moodCard(s: Season, p: Player) {
 function onHisMind(s: Season, p: Player) {
   const list = feelings(s, p).filter(f => !f.text.startsWith('Friends with') && !f.text.startsWith('Does not get on')).sort((a, b) => a.change - b.change);
   return list.length ? `<p><small>${list.map(f => `<span${f.change < 0 ? ' class="warn"' : ''}>${esc(f.text)}</span>`).join(' · ')}</small></p>` : '';
+}
+
+/** The players you are keeping an eye on, and any two side by side. */
+function shortlistView(s: Season) {
+  const list = M.shortlist(s), all = [...list, ...M.roster(s)];
+  const pick = (i: 0|1) => all.find(p => p.id === ui.compare[i]) ?? (i === 0 ? list[0] : M.roster(s).filter(p => p.pos === list[0]?.pos)[0] ?? M.roster(s)[0]);
+  if (!list.length) return `<p>Nobody yet. Open a player and press “Add to shortlist” to follow him here.</p>`;
+  const a = pick(0), b = pick(1);
+  const select = (id: string, chosen: Player) => `<select id="${id}" aria-label="Player to compare">${all.map(p => `<option value="${p.id}"${p.id === chosen.id ? ' selected' : ''}>${esc(p.name)} · ${p.pos}</option>`).join('')}</select>`;
+  const row = (label: string, x: string, y: string) => `<tr><th>${label}</th><td>${x}</td><td>${y}</td></tr>`;
+  const rating = (label: string, at: 'overall' | Attribute) => {
+    const [x, y] = [M.known(s, a, at), M.known(s, b, at)];
+    return row(label, chip(x), chip(y));
+  };
+  const cost = (p: Player) => (M.clubOf(s, p.id)?.id === s.club ? 'yours' : M.money(price(s, p)));
+  return scroll(head(`<th>Player</th><td>OVR</td><td>Age</td><td>Price</td>`) + list.map(p =>
+      `<tr><th>${pname(p)}</th><td>${chip(M.known(s, p, 'overall'))}</td><td>${p.age}</td><td>${cost(p)}</td></tr>`).join(''))
+    + `<div class="card"><h3>Compare</h3>${select('compare-a', a)}${select('compare-b', b)}</div>`
+    + scroll(head(`<th></th><td>${esc(a.name)}</td><td>${esc(b.name)}</td>`) + row('Age', `${a.age}`, `${b.age}`) + row('Height', `${a.height} cm`, `${b.height} cm`) + row('Price', cost(a), cost(b))
+      + row('Wage', s.economy.contracts[a.id] ? M.money(s.economy.contracts[a.id].salary) : '—', s.economy.contracts[b.id] ? M.money(s.economy.contracts[b.id].salary) : '—')
+      + rating('Overall', 'overall') + row('Could become', a.age > 27 ? '—' : range(potential(s, a)), b.age > 27 ? '—' : range(potential(s, b)))
+      + ATTRIBUTES.map(x => rating(words(x)[0].toUpperCase() + words(x).slice(1), x)).join(''));
 }
 
 /** Where the scouting department is looking. */
@@ -189,7 +213,7 @@ export function player(s: Season, p: Player) {
     + (c ? ` · ${M.money(c.salary)} a season, ${c.years > 0 ? `${c.years} year${c.years > 1 ? 's' : ''} left` : 'contract expired'}` : '')
     + (c?.bonus ? `<br>Playoff bonus ${M.money(c.bonus)}` : '') + (c?.nba ? '<br>NBA exit clause' : '') + (c?.option ? '<br>Club option for an extra season' : '') + (c?.release ? `<br>Release clause ${M.money(c.release)}` : '')
     + (c?.temp ? `<br>Short-term cover for ${esc(M.findPlayer(s, c.temp)?.name ?? 'an injured player')}` : '')
-    + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : '');
+    + (c?.loan ? `<br>On loan from ${tag(c.loan.from)}` : '') + `</p>` + (own ? moodCard(s, p) : `<button class="ghost" data-act="shortlist">${M.shortlisted(s, p.id) ? 'Remove from shortlist' : 'Add to shortlist'}</button>`);
   const t = trait(p), known = own || (s.economy.knowledge[p.id] ?? 0) >= 0.5;
   let html = '';
   const inj = s.career.injuries[p.id];

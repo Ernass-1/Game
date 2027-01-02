@@ -23,7 +23,7 @@ export interface Entry { round: string; text: string; amount: number }
 export interface Economy {
   contracts: Record<string, Contract>; cash: number; salaryBudget: number;
   ledger: Entry[]; news: string[];
-  scouting: string[]; knowledge: Record<string, number>; mission?: Mission;
+  scouting: string[]; knowledge: Record<string, number>; mission?: Mission; /** Players the coach is keeping an eye on. */ shortlist?: string[];
   goal: number; confidence: number; fired: boolean;
   staff?: Record<StaffRole, StaffMember>;
   bids?: Bid[]; friendlies?: Friendly[];
@@ -292,3 +292,13 @@ export function known(s: Season, p: Player, a: Attribute | 'overall'): [number, 
 }
 
 export const money = (k: number) => (Math.abs(k) >= 1000 ? `€${(k / 1000).toFixed(2)}M` : `€${Math.round(k)}k`);
+
+export const shortlisted = (s: Season, id: string) => !!s.economy.shortlist?.includes(id);
+/** Everyone on the list who is still playing and not already yours. */
+export const shortlist = (s: Season) => (s.economy.shortlist ?? []).map(id => findPlayer(s, id)).filter((p): p is Player => !!p && clubOf(s, p.id)?.id !== s.club);
+export function toggleShortlist(s: Season, id: string): Reply {
+  const e = s.economy;
+  if (shortlisted(s, id)) { e.shortlist = e.shortlist!.filter(x => x !== id); return { ok: true, text: 'Taken off your shortlist.' }; }
+  (e.shortlist ??= []).push(id);
+  return { ok: true, text: 'Added to your shortlist.' };
+}

@@ -558,6 +558,7 @@ app.addEventListener('click', e => {
   } else if (act === 'loanOut' && ui.open) ui.flash = T.offerOnLoan(season, ui.open).text;
   else if (act === 'loanIn' && ui.open) ui.flash = T.askLoan(season, ui.open, Number((document.getElementById('share') as HTMLSelectElement).value)).text;
   else if (act === 'friendly') ui.flash = D.friendly(season, (document.getElementById('opponent') as HTMLSelectElement).value).text;
+  else if (act === 'shortlist' && ui.open) ui.flash = M.toggleShortlist(season, ui.open).text;
   else if (act === 'scout' && ui.open) ui.flash = M.toggleScout(season, ui.open).text;
   else if (act === 'play') {
     if (season.lineup.starters.length !== 5) { tab = 'team'; }
@@ -629,6 +630,7 @@ app.addEventListener('change', e => {
   if (el.id === 'auto') { stopSim(); autoGames = (el as HTMLInputElement).checked; try { localStorage.setItem('bm-auto', autoGames ? '1' : '0'); } catch { /* not remembered */ } render(); return; }
   if (el.id === 'mission') { const e = season.economy; e.mission = el.value ? { region: el.value, focus: e.mission?.focus ?? 'all' } : undefined; save(); render(); return; }
   if (el.id === 'mission-focus' && season.economy.mission) { season.economy.mission.focus = el.value as Focus; save(); render(); return; }
+  if (el.id === 'compare-a' || el.id === 'compare-b') { ui.compare[el.id === 'compare-a' ? 0 : 1] = el.value; render(); return; }
   if (el.id === 'intensity') { season.career.intensity = el.value as C.Intensity; save(); return; }
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && ui.open) { if (el.value) season.career.plans[ui.open] = el.value as C.Focus; else delete season.career.plans[ui.open]; save(); return; }
