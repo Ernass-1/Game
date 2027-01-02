@@ -1,3 +1,4 @@
+import type { Order } from './orders.ts';
 import { crowdBoost } from './business.ts';
 import { arrivals, record, played as settled } from './settling.ts';
 import { gameDate } from './calendar.ts';
@@ -27,6 +28,7 @@ export const slotOrder = (s: Season): Slot[] => (primary(s) === 'el' ? ['el','ec
 export interface Totals { g:number; sec:number; pts:number; reb:number; ast:number; stl:number; blk:number }
 export interface Season {
   version: 3; career: Career; seed: number; club: string; world: Database; economy: Economy; tactics: Tactics; lineup: Lineup;
+  /** What single players have been told to do in matches. */ orders?: Record<string, Order>;
   stage: Stage; round: number; games: Game[]; seeds: string[]; champion?: string;
   stats: Record<string, Totals>;
   /** Lithuanian league and cup. Missing in careers started before they were added. */
@@ -201,6 +203,7 @@ function setup(s: Season, g: Game): Match {
     home: isHome ? s.tactics : undefined, away: isAway ? s.tactics : undefined,
     homeLineup: home.lineup, awayLineup: away.lineup,
     homeRoles: isHome ? s.roles : undefined, awayRoles: isAway ? s.roles : undefined,
+    homeOrders: isHome ? s.orders : undefined, awayOrders: isAway ? s.orders : undefined,
     // A game saved half-way by the previous version must replay as it was played.
     ...((!s.live || (s.live.v ?? 0) >= 5) && { homeKnows: isHome ? s.system ?? {} : undefined, awayKnows: isAway ? s.system ?? {} : undefined }),
     aiStyle: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 4,

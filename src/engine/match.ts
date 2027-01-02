@@ -5,6 +5,7 @@ import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
 import { Rng } from './rng.ts';
 import { trait, by, type Trait } from './traits.ts';
 import { ROLES, roleBonus, preferredRole, type Role } from './roles.ts';
+import { ORDERS, type Order } from './orders.ts';
 import { DEFAULT_TACTICS, type Attribute, type Club, type Act, type Event, type Line, type MatchResult, type Player, type Tactics } from './types.ts';
 
 /** Calibration knobs, tuned with scripts/calibrate.ts */
@@ -17,7 +18,7 @@ export const TUNE = {
   nba: { possession: 13.3, threes: 1.12, blocks: 1.3, floorFoul: 0.12, shootFoul: 1.17, turnover: 0.91, offReb: -0.07 },
 };
 type Shot = 'rim'|'post'|'mid'|'three';
-interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; liked?: Role; trait?: Trait; swing?: number; fit?: number; /** What the last team talk did for him. */ words?: number }
+interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; order?: Order; liked?: Role; trait?: Trait; swing?: number; fit?: number; /** What the last team talk did for him. */ words?: number }
 interface Side {
   club: Club; tac: Tactics; /** The plan the squad's fit was last worked out for. */ fitFor?: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
   manual: boolean; /** The period of the last team talk. */ spoke?: number; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
@@ -67,6 +68,7 @@ export interface Plan { goTo?: string; fouling?: boolean; opponent?: string; mat
 export interface Options { /** How well each side knows its choices; left out, it knows them all. */ homeKnows?: Knows; awayKnows?: Knows;
   homePlan?: Plan; awayPlan?: Plan; /** Computer coaches pick a game plan to suit their players. */ aiStyle?: boolean; seed: number; home?: Tactics; away?: Tactics; neutral?: boolean; log?: boolean; homeLineup?: Lineup; awayLineup?: Lineup;
   homeRoles?: Record<string, Role>; awayRoles?: Record<string, Role>;
+  /** What single players have been told to do. */ homeOrders?: Record<string, Order>; awayOrders?: Record<string, Order>;
   /** Which sides are run by a coach who calls timeouts and adjusts tactics during the game. */
   ai?: [boolean, boolean]; /** Computer coaches may press. */ aiPress?: boolean; /** Games saved part way by an older version have no fast breaks. */ noBreaks?: boolean;
   /** A knockout game. */ big?: boolean; /** Games saved part way by an older version ignore nerves. */ noNerves?: boolean; /** And how players fit the plan. */ noFit?: boolean; /** How much the home crowd adds: 1 is usual. */ crowd?: number }
@@ -84,12 +86,17 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   const long = gameMinutes(homeClub) === 48 && gameMinutes(awayClub) === 48;
   const quarter = long ? 720 : 600, foulLimit = long ? 6 : 5;
   const sides: [Side, Side] = [makeSide(homeClub, opts.home ?? DEFAULT_TACTICS, rng, opts.homeLineup, quarter / 15), makeSide(awayClub, opts.away ?? DEFAULT_TACTICS, rng, opts.awayLineup, quarter / 15)];
-  for (const [i, roles] of [opts.homeRoles, opts.awayRoles].entries()) for (const x of sides[i].squad) { x.role = roles?.[x.p.id]; if (x.role) x.liked = preferredRole(x.p); x.swing = opts.noNerves ? 0 : NERVE_SWING[nerve(x.p)]; }
+  for (const [i, roles] of [opts.homeRoles, opts.awayRoles].entries()) for (const x of sides[i].squad) { x.role = roles?.[x.p.id]; x.order = (i ? opts.awayOrders : opts.homeOrders)?.[x.p.id]; if (x.role) x.liked = preferredRole(x.p); x.swing = opts.noNerves ? 0 : NERVE_SWING[nerve(x.p)]; }
   const events: Event[] = [];
   let period = 1, clock = quarter, offense: 0|1 = rng.chance(0.5) ? 0 : 1;
 
   const NATURAL = { usage: 1, pass: 1, three: 1, drive: 1, post: 1 };
-  const spec = (x: P) => (x.role ? ROLES[x.role] : NATURAL);
+  const spec = (x: P) => {
+    const r = x.role ? ROLES[x.role] : NATURAL;
+    if (!x.order) return r;
+    const o = ORDERS[x.order].does;
+    return { usage: r.usage * (o.usage ?? 1), pass: r.pass * (o.pass ?? 1), three: r.three * (o.three ?? 1), drive: r.drive * (o.drive ?? 1), post: r.post * (o.post ?? 1) };
+  };
   /** Worked out again whenever the plan changes. */
   const suit = (side: Side) => {
     if (side.fitFor === side.tac) return;
@@ -169,6 +176,9 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       case 'iso': return top(q => (Math.max(rate(s, q, 'midRange'), rate(s, q, 'layup')) + rate(s, q, 'handling')) / 2);
       case 'post': return top(q => (big(q) ? rate(s, q, 'post') : 0));
       case 'offball': return top(q => rate(s, q, 'threePoint'), 3);
+      case 'horns': return top(q => (big(q) ? (rate(s, q, 'passing') + rate(s, q, 'midRange')) / 2 + 6 : 0), 2);
+      case 'fiveout': return top(q => rate(s, q, 'threePoint'), 5) + 4;
+      case 'spain': return (top(q => (rate(s, q, 'vision') + rate(s, q, 'handling')) / 2) + top(q => rate(s, q, 'offIQ'), 3)) / 2;
       default: return 74;
     }
   }
@@ -191,7 +201,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   }
   /** Against the pick and roll: hedge when their ball handlers can shoot, otherwise drop. */
   const coverAgainst = (i: 0|1): NonNullable<Tactics['coverage']> => {
-    if (sides[1 - i].tac.play !== 'pnr') return 'normal';
+    if (!['pnr','spain'].includes(sides[1 - i].tac.play!)) return 'normal';
     const shooting = Math.max(...on((1 - i) as 0|1).filter(q => q.p.pos === 'PG' || q.p.pos === 'SG').map(q => q.p.ratings.threePoint), 0);
     return shooting >= 78 ? 'hedge' : 'drop';
   };
@@ -200,6 +210,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   function rebound(off: 0|1): 0|1 {
     const def = (1 - off) as 0|1;
     const pOff = TUNE.offReb + (long ? TUNE.nba.offReb : 0) + (avg(off, 'offReb') - avg(def, 'defReb')) * 0.004 - (sides[def].tac.defense === 'zone' ? -0.015 : 0)
+      + (sides[off].tac.play === 'fiveout' ? -0.03 : 0) + (sides[def].tac.help === 'collapse' ? -0.02 : 0)
       + (sides[off].tac.glass === 'crash' ? 0.05 : sides[off].tac.glass === 'back' ? -0.05 : 0);
     const side = rng.chance(pOff) ? off : def;
     const attr: Attribute = side === off ? 'offReb' : 'defReb';
@@ -227,7 +238,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     }
     const play = o.tac.play ?? 'motion', hard = d.tac.aggression === 'hard' ? 1 : d.tac.aggression === 'careful' ? -1 : 0;
     // Pick and roll coverage matters most against a team that lives on the pick and roll.
-    const cover = d.tac.coverage ?? 'normal', k = play === 'pnr' ? 1 : 0.4, press = d.tac.press === 'on';
+    const cover = d.tac.coverage ?? 'normal', k = play === 'pnr' || play === 'spain' ? 1 : 0.4, press = d.tac.press === 'on';
     const pace = { slow: 1.12, normal: 1, fast: 0.89 }[o.tac.pace];
     // A break is on after a steal, and sometimes after a defensive rebound, before the defense gets back.
     const chance = opts.noBreaks || secondChance || !broke ? 0 : (broke === 'steal' ? 0.5 : 0.1)
@@ -243,7 +254,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const pTov = TUNE.turnover * (long ? TUNE.nba.turnover : 1) * (secondChance || fast ? 0.5 : 1) - (rate(off, handler, 'handling') - 70) * 0.0012
       + (avg(def, 'steal') - 70) * 0.0015 + (o.tac.pace === 'fast' ? 0.012 : o.tac.pace === 'slow' ? -0.01 : 0)
       + (press && !fast ? 0.022 : 0) + (cover === 'trap' ? 0.025 * k : 0) + hard * 0.009
-      + (play === 'iso' ? -0.01 : play === 'offball' ? 0.006 : play === 'post' ? 0.004 : 0);
+      + (play === 'iso' ? -0.01 : play === 'offball' ? 0.006 : play === 'post' ? 0.004 : play === 'spain' ? 0.01 : play === 'horns' ? 0.002 : 0);
     if (rng.chance(pTov)) {
       const loser = rng.chance(0.55) ? handler : rng.pick(on(off));
       loser.line.tov++;
@@ -270,16 +281,18 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const star = play === 'iso' ? [...on(off)].sort((a, b) => skill(b) - skill(a))[0] : undefined;
     const called = (q: P) => play === 'pnr' ? (q.p.pos === 'C' ? 1.3 : q.p.pos === 'PG' ? 1.2 : 1)
       : play === 'iso' ? (q === star ? 1.7 : 1) : play === 'post' ? (q.p.pos === 'C' ? 1.6 : q.p.pos === 'PF' ? 1.35 : 1)
-      : play === 'offball' ? (q.p.pos === 'SG' || q.p.pos === 'SF' ? 1.3 : 1) : 1;
+      : play === 'offball' ? (q.p.pos === 'SG' || q.p.pos === 'SF' ? 1.3 : 1)
+      : play === 'horns' ? (q.p.pos === 'C' || q.p.pos === 'PF' ? 1.25 : q.p.pos === 'PG' ? 1.1 : 1)
+      : play === 'spain' ? (q.p.pos === 'PG' || q.p.pos === 'C' ? 1.2 : 1) : 1;
     const x = rng.weighted(on(off), q => called(q) * Math.pow(skill(q) / 70, 5) * (130 - q.p.tendencies.pass * 0.45) * (0.5 + q.energy / 200) * spec(q).usage
       * (clutch && q.p.id === o.goTo ? 3 : 1) * (q.p.id === d.double ? 0.72 : 1));
     const r = spec(x), f = o.tac.focus;
     const t = { three: x.p.tendencies.three * r.three, drive: x.p.tendencies.drive * r.drive, post: x.p.tendencies.post * r.post };
     const w: Record<Shot, number> = {
-      three: Math.pow(t.three / 60, 1.6) * 46 * (f === 'outside' ? 1.25 : f === 'inside' ? 0.75 : 1) * (d.tac.defense === 'zone' ? 1.18 : 1) * (play === 'offball' ? 1.2 : 1) * (long ? TUNE.nba.threes : 1),
-      rim: t.drive * 0.62 * (f === 'inside' ? 1.15 : f === 'outside' ? 0.88 : 1) * (d.tac.defense === 'zone' ? 0.85 : 1) * (play === 'pnr' ? 1.15 : 1),
-      post: t.post * 0.27 * (f === 'inside' ? 1.35 : f === 'outside' ? 0.7 : 1) * (play === 'post' ? 1.8 : 1),
-      mid: play === 'iso' ? 16 : 11,
+      three: Math.pow(t.three / 60, 1.6) * 46 * (f === 'outside' ? 1.25 : f === 'inside' ? 0.75 : 1) * (d.tac.defense === 'zone' ? 1.18 : 1) * (play === 'offball' ? 1.2 : play === 'fiveout' ? 1.3 : play === 'spain' ? 1.08 : 1) * (long ? TUNE.nba.threes : 1),
+      rim: t.drive * 0.62 * (f === 'inside' ? 1.15 : f === 'outside' ? 0.88 : 1) * (d.tac.defense === 'zone' ? 0.85 : 1) * (play === 'pnr' ? 1.15 : play === 'spain' ? 1.2 : play === 'horns' ? 1.08 : 1),
+      post: t.post * 0.27 * (f === 'inside' ? 1.35 : f === 'outside' ? 0.7 : 1) * (play === 'post' ? 1.8 : play === 'fiveout' ? 0.5 : 1),
+      mid: play === 'iso' || play === 'horns' ? 16 : 11,
     };
     // On the break it is a run to the rim, or a quick three from the wing.
     const shot = fast ? (rng.chance(0.74) ? 'rim' : 'three') : rng.weighted(['rim','post','mid','three'] as Shot[], s => w[s]);
@@ -299,6 +312,10 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     if (cover === 'drop') edge += (inside ? -0.025 : shot === 'mid' ? 0.022 : 0.012) * k;
     if (cover === 'hedge') edge += (shot === 'three' ? -0.02 : inside ? 0.012 : 0) * k;
     if (cover === 'trap') edge += 0.022 * k;
+    // Forced away from the screen and into the mid-range.
+    if (cover === 'ice') edge += (shot === 'mid' ? 0.015 : shot === 'three' ? -0.01 : -0.012) * k;
+    if (d.tac.help === 'collapse') edge += inside ? -0.022 : shot === 'three' ? 0.02 : 0;
+    if (d.tac.help === 'stay') edge += inside ? 0.018 : shot === 'three' ? -0.018 : 0;
     if (press && !fast) edge += shot === 'rim' ? 0.06 : 0.008;
     if (fast) edge += shot === 'rim' ? 0.045 : 0;
     edge -= hard * 0.013;
@@ -325,7 +342,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     if (made) {
       score(off, x, shot === 'three' ? 3 : 2);
       let helper = '', from: string | undefined;
-      if (rng.chance(TUNE.assist + ({ motion: 0, pnr: 0.04, iso: -0.16, post: -0.05, offball: 0.08 })[play] + (avg(off, 'vision') - 70) * 0.004 + (shot === 'three' ? 0.1 : shot === 'post' ? -0.2 : 0))) {
+      if (rng.chance(TUNE.assist + ({ motion: 0, pnr: 0.04, iso: -0.16, post: -0.05, offball: 0.08, horns: 0.03, fiveout: 0.04, spain: 0.05 })[play] + (avg(off, 'vision') - 70) * 0.004 + (shot === 'three' ? 0.1 : shot === 'post' ? -0.2 : 0))) {
         const a = rng.weighted(on(off).filter(q => q !== x), q => Math.pow(q.p.tendencies.pass * spec(q).pass / 50, 2.5) * rate(off, q, 'vision'));
         a.line.ast++; helper = ` (assist ${a.p.name})`; from = a.p.id;
       }

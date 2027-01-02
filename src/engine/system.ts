@@ -3,9 +3,9 @@ import type { Tactics } from './types.ts';
 
 export type Choice = keyof Tactics;
 export const OFFENSE: Choice[] = ['pace','focus','play','glass'];
-export const DEFENSE: Choice[] = ['defense','coverage','press','aggression'];
+export const DEFENSE: Choice[] = ['defense','coverage','help','press','aggression'];
 /** What every team already knows how to do. */
-export const PLAIN: Required<Tactics> = { pace: 'normal', focus: 'balanced', defense: 'man', play: 'motion', coverage: 'normal', press: 'off', aggression: 'normal', glass: 'normal' };
+export const PLAIN: Required<Tactics> = { pace: 'normal', focus: 'balanced', defense: 'man', play: 'motion', coverage: 'normal', help: 'normal', press: 'off', aggression: 'normal', glass: 'normal' };
 const NEW = 40, KEPT = 70, PER_GAME = 12, FADE = 2;
 
 export type Knows = Record<string, number>;

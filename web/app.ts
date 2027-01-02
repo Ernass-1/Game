@@ -1,3 +1,4 @@
+import type { Order } from '../src/engine/orders.ts';
 import * as B from '../src/engine/business.ts';
 import { squadPage, inbox, rules } from './ui/league.ts';
 import type { Tone } from '../src/engine/speech.ts';
@@ -632,6 +633,11 @@ app.addEventListener('change', e => {
   if (el.dataset.role) {
     const roles = (season.roles ??= {});
     if (el.value) roles[el.dataset.role] = el.value as Role; else delete roles[el.dataset.role];
+    save(); render(); return;
+  }
+  if (el.dataset.order) {
+    const orders = (season.orders ??= {});
+    if (el.value) orders[el.dataset.order] = el.value as Order; else delete orders[el.dataset.order];
     save(); render(); return;
   }
   if (el.dataset.plan || el.dataset.preguard) {

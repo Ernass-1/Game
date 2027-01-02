@@ -31,8 +31,9 @@ export interface Tactics {
   focus: 'inside'|'balanced'|'outside';
   defense: 'man'|'zone'|'switch';
   // Left out means the plain choice, so older saves play as they did.
-  play?: 'motion'|'pnr'|'iso'|'post'|'offball';
-  coverage?: 'normal'|'drop'|'hedge'|'trap';
+  play?: 'motion'|'pnr'|'iso'|'post'|'offball'|'horns'|'fiveout'|'spain';
+  coverage?: 'normal'|'drop'|'hedge'|'trap'|'ice';
+  /** How far team mates leave their man to help. */ help?: 'normal'|'stay'|'collapse';
   press?: 'off'|'on';
   aggression?: 'normal'|'hard'|'careful';
   glass?: 'normal'|'crash'|'back';

@@ -1,4 +1,5 @@
 // The squad screen: line-up, tactics, roles, ratings and the youth academy.
+import { ORDERS, type Order } from '../../src/engine/orders.ts';
 import { fits, demands } from '../../src/engine/fit.ts';
 import { settlingLeft } from '../../src/engine/settling.ts';
 import { listed, wantsOut } from '../../src/engine/morale.ts';
@@ -26,9 +27,10 @@ export const select = (key: keyof Tactics, label: string, opts: [string, string]
   `<label>${label}<select data-tactic="${key}">${opts.map(([v, t]) => `<option value="${v}"${season!.tactics[key] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 /** The game plan choices; the first of each list is what you get if you change nothing. */
 export const PLANS: Partial<Record<keyof Tactics, [string, [string, string][]]>> = {
-  play: ['Main play', [['motion','Motion'],['pnr','Pick and roll'],['iso','Isolation'],['post','Post up'],['offball','Off-ball screens']]],
+  play: ['Main play', [['motion','Motion'],['pnr','Pick and roll'],['iso','Isolation'],['post','Post up'],['offball','Off-ball screens'],['horns','Horns'],['fiveout','Five out'],['spain','Spain pick and roll']]],
   glass: ['After a shot', [['normal','Balanced'],['crash','Crash the glass'],['back','Get back']]],
-  coverage: ['Pick and roll defense', [['normal','Normal'],['drop','Drop'],['hedge','Hedge'],['trap','Trap']]],
+  coverage: ['Pick and roll defense', [['normal','Normal'],['drop','Drop'],['hedge','Hedge'],['trap','Trap'],['ice','Ice']]],
+  help: ['Help defense', [['normal','Normal'],['stay','Stay home'],['collapse','Help hard']]],
   press: ['Press', [['off','Off'],['on','Full court']]],
   aggression: ['Aggressiveness', [['normal','Normal'],['hard','Physical'],['careful','Avoid fouls']]],
 };
@@ -99,11 +101,12 @@ export function team(s: Season, flash: string) {
     + select('pace', 'Pace', [['slow','Slow'],['normal','Normal'],['fast','Fast']])
     + select('focus', 'Offense', [['inside','Attack inside'],['balanced','Balanced'],['outside','Shoot outside']])
     + select('defense', 'Defense', [['man','Man'],['zone','Zone'],['switch','Switch all']])
-    + (['play', 'glass', 'coverage', 'press', 'aggression'] as const).map(plan).join('')
-    + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label><label>Intensity<select id="intensity">${Object.entries(C.INTENSITY).map(([k, v]) => `<option value="${k}"${k === (s.career.intensity ?? 'normal') ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label><p><small>Hard training develops players faster but injures more of them. Rest tired players.</small></p></div>`;
+    + (['play', 'glass', 'coverage', 'help', 'press', 'aggression'] as const).map(plan).join('')
+    + `</div>${familiarity(s)}<p><small>A main play works if you have the players for it. Ice pushes the ball handler into the mid-range. Helping hard protects the rim and leaves shooters open. Drop protects the rim, hedge takes away threes, trap and press force turnovers but give up easy shots, and the press tires your players.</small></p></div><div class="card"><h2>Training</h2><label>Team focus${focusSelect('training', s.career.training)}</label><label>Intensity<select id="intensity">${Object.entries(C.INTENSITY).map(([k, v]) => `<option value="${k}"${k === (s.career.intensity ?? 'normal') ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label><p><small>Hard training develops players faster but injures more of them. Rest tired players.</small></p></div>`;
   if (view === 'roles') return top + `<p>A role changes how a player plays. The number is how well he suits it: above 70 helps him, below 70 hurts. ★ is the role he wants: he plays a little better in it, and grows unhappy in another.</p><div class="card grid">`
     + players.map(p => `<label>${esc(p.name)} · ${p.pos}<select data-role="${p.id}"><option value="">Natural game</option>${(Object.keys(ROLES) as Role[]).map(r =>
-      `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})${preferredRole(p) === r ? ' ★' : ''}</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>`).join('') + `</div>`;
+      `<option value="${r}"${s.roles?.[p.id] === r ? ' selected' : ''}>${ROLES[r].label} (${roleFit(p, r)})${preferredRole(p) === r ? ' ★' : ''}</option>`).join('')}</select>${s.roles?.[p.id] ? `<small>${ROLES[s.roles[p.id]].hint}</small>` : ''}</label>` + `<label><small>Instruction for ${esc(p.name)}</small><select data-order="${p.id}"><option value="">None</option>${(Object.keys(ORDERS) as Order[]).map(o =>
+      `<option value="${o}"${s.orders?.[p.id] === o ? ' selected' : ''}>${ORDERS[o].label}</option>`).join('')}</select></label>`).join('') + `</div>`;
   if (view === 'ratings') return top + scroll(head(`<th>Player</th>${ATTRIBUTES.map(a => `<td>${words(a)}</td>`).join('')}`) + players.map(p => `<tr><th>${pname(p)}</th>${ATTRIBUTES.map(a => `<td>${chip(p.ratings[a])}</td>`).join('')}</tr>`).join(''));
   const ten = [...c.players].sort((a, b) => (s.lineup.minutes[b.id] ?? 0) - (s.lineup.minutes[a.id] ?? 0) || overall(b) - overall(a)).slice(0, 10);
   const mood = chemistry(ten), bonds = pairs(c.players);

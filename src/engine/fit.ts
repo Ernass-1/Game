@@ -4,9 +4,10 @@ import { ATTRIBUTES, type Attribute, type Player, type Tactics } from './types.t
 const NEEDS: { [K in keyof Tactics]?: Record<string, Attribute[]> } = {
   pace: { fast: ['speed','stamina'], slow: ['offIQ','composure'] },
   focus: { inside: ['post','layup','strength'], outside: ['threePoint','midRange'] },
-  play: { pnr: ['handling','passing','midRange'], iso: ['handling','layup','midRange'], post: ['post','strength'], offball: ['threePoint','offIQ'] },
+  play: { pnr: ['handling','passing','midRange'], iso: ['handling','layup','midRange'], post: ['post','strength'], offball: ['threePoint','offIQ'], horns: ['passing','midRange','strength'], fiveout: ['threePoint','passing'], spain: ['handling','passing','offIQ'] },
   defense: { zone: ['defIQ','defReb'], switch: ['perimeterD','speed','strength'] },
-  coverage: { drop: ['interiorD','block'], hedge: ['speed','defIQ'], trap: ['speed','steal'] },
+  coverage: { drop: ['interiorD','block'], hedge: ['speed','defIQ'], trap: ['speed','steal'], ice: ['perimeterD','defIQ'] },
+  help: { collapse: ['speed','defIQ'], stay: ['perimeterD','interiorD'] },
   press: { on: ['speed','stamina','steal'] },
   aggression: { hard: ['strength','workRate'] },
   glass: { crash: ['offReb','workRate'], back: ['speed','defIQ'] },

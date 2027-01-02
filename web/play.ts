@@ -31,6 +31,9 @@ const SETS: Record<string, At[]> = {
   post: [[64, 14], [73, 6], [68, 40], [79, 43], [83, 33]],
   iso: [[61, 13], [84, 4], [73, 8], [86, 46], [82, 14]],
   offball: [[62, 25], [85, 5], [85, 45], [74, 19], [77, 32]],
+  horns: [[61, 25], [85, 4], [85, 46], [70, 16], [70, 34]],
+  fiveout: [[61, 25], [72, 7], [72, 43], [87, 4], [87, 46]],
+  spain: [[62, 25], [85, 5], [85, 45], [74, 21], [68, 31]],
 };
 const ZONE: At[] = [[71, 18], [71, 32], [82, 9], [82, 41], [84, 25]];
 
@@ -167,7 +170,7 @@ export function choreograph(scene: Scene): Beat[] {
   if (!fast && !(press && (act.k === 'steal' || act.k === 'tov'))) {
     const handler = assist ?? (play === 'iso' || play === 'post' ? finisher : pg);
     if (handler !== pg) beat(450, {}, handler);
-    if (play === 'pnr') {
+    if (play === 'pnr' || play === 'spain') {
       const screener = handler === big ? o[3] : big, at = now[handler];
       beat(700, { [screener]: [at[0] + 3, at[1] - 4] }, handler, { dribble: true, screen: screener, tag: 'SCREEN' });
       const help = d[o.indexOf(screener)], beaten = d[o.indexOf(handler)];
