@@ -1,4 +1,6 @@
 // A match as it is coached, and its box score.
+import { grade, why } from '../../src/engine/grades.ts';
+import { TONES, type Tone } from '../../src/engine/speech.ts';
 import { animating } from '../court.ts';
 import { isNBA } from '../../src/engine/cap.ts';
 import { esc, tag, current, seg, scroll, head } from './html.ts';
@@ -12,7 +14,8 @@ import type { TeamResult, Tactics } from '../../src/engine/types.ts';
 export function box(t: TeamResult) {
   const rows = t.lines.filter(l => l.sec > 0).sort((a, b) => b.sec - a.sec).map(l =>
     `<tr><th>${esc(l.name)}</th><td>${Math.round(l.sec / 60)}</td><td><b>${l.pts}</b></td><td>${l.oreb + l.dreb}</td><td>${l.ast}</td><td>${l.m2}/${l.a2}</td><td>${l.m3}/${l.a3}</td><td>${l.ftm}/${l.fta}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.tov}</td><td>${l.pf}</td></tr>`).join('');
-  return `<h3>${tag(t.clubId)}</h3>` + scroll(head(`<th>Player</th><td>MIN</td><td>PTS</td><td>REB</td><td>AST</td><td>2P</td><td>3P</td><td>FT</td><td>STL</td><td>BLK</td><td>TO</td><td>PF</td>`) + rows);
+  return `<h3>${tag(t.clubId)}</h3>` + scroll(head(`<th>Player</th><td>MIN</td><td>PTS</td><td>REB</td><td>AST</td><td>2P</td><td>3P</td><td>FT</td><td>STL</td><td>BLK</td><td>TO</td><td>PF</td>`) + rows)
+    + `<div class="card"><h3>Ratings</h3>${t.lines.filter(l => l.sec >= 300).map(l => [l, grade(l)] as const).sort((a, b) => b[1].mark - a[1].mark).map(([l, g]) => `<p><b>${g.mark.toFixed(1)}</b> ${esc(l.name)} <small>${esc(why(g))}</small></p>`).join('')}</div>`;
 }
 
 export const when = (p: number, c: number) => `${p <= 4 ? 'Q' + p : 'OT' + (p - 4)} ${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`;
@@ -37,6 +40,9 @@ export function liveScreen(s: Season, v: LiveView, side: 0|1) {
   const views: [string, string][] = v.done ? [['court', 'Court'], ['feed', 'Plays'], ['subs', 'Players']] : [['court', 'Court'], ['feed', 'Plays'], ['subs', 'Subs'], ['timeout', `Timeout ${me.timeouts}`], ['tactics', 'Tactics'], ['match', 'Matchups']];
   const view = current('live', views.map(x => x[0]));
   html += seg('live', views);
+  // The dressing room: before tip-off and at half-time.
+  const room = !v.done && !animating() && (v.period === 1 || v.period === 3) && ui.coach!.match.atBreak(side);
+  if (room) html += `<div class="card"><small>${v.period === 1 ? 'Before tip-off' : 'Half-time'}: a word to the team</small>${(Object.keys(TONES) as Tone[]).map(k => `<button class="ghost" data-speech="${k}">${TONES[k]}</button>`).join('')}</div>`;
   if (view === 'court') return html + `<div id="court-slot"></div>` + seg('speed', [['1', 'Normal'], ['2', 'Fast'], ['4', 'Very fast']]);
   if (view === 'feed') return html + (ui.coach!.match.events.length ? feed : '<p>Press Next play to tip off.</p>');
   if (view === 'subs') return html + subs;

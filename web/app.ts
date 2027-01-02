@@ -1,3 +1,5 @@
+import type { Tone } from '../src/engine/speech.ts';
+import { preview } from '../src/engine/preview.ts';
 import type { Focus } from '../src/engine/scouting.ts';
 import type { Position } from '../src/engine/types.ts';
 import { retrain } from '../src/engine/positions.ts';
@@ -153,6 +155,14 @@ function pressCard(s: Season) {
     + q.answers.map((a, i) => `<button class="ghost" data-press="${i}">${esc(a.text)}<br><small>${esc(a.hint)}</small></button>`).join('') + `</div>`;
 }
 
+/** The assistant's notes on the next opponent. */
+function opponentCard(s: Season, id: string) {
+  const { star, weakest, advice } = preview(s, id);
+  const done = (set: object) => Object.entries(set).every(([k, v]) => (s.tactics as unknown as Record<string, unknown>)[k] === v);
+  return `<div class="card"><small>Opponent report: ${esc(club(id).name)}</small><p>Watch ${pname(star)}. ${pname(weakest)} is the one to attack.</p>`
+    + advice.map(a => `<p>${esc(a.text)}</p>` + (done(a.set) ? `<p><small>${esc(a.label)}: in your plan.</small></p>` : `<button class="ghost" data-advice='${JSON.stringify(a.set)}'>Use ${esc(a.label.toLowerCase())}</button>`)).join('') + `</div>`;
+}
+
 function home(s: Season) {
   if (s.stage === 'offseason') return summer(s);
   const next = nextFixture(s), g = next?.game, row = table_(s), pos = row.findIndex(r => r.id === s.club) + 1, me = row[pos - 1], e = s.economy;
@@ -173,7 +183,7 @@ function home(s: Season) {
       + `<label class="check"><input type="checkbox" id="auto"${autoGames ? ' checked' : ''}> Assistant plays my games</label>`
       + (simNote ? `<p class="warn" role="status">${esc(simNote)}</p>` : '');
   }
-  html += `</div>` + (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + pressCard(s) + complaints(s).slice(0, 2).map(p => `<div class="card"><h3>${pname(p)} wants to talk</h3><p>His mood is ${mood(morale(s, p.id)).toLowerCase()}: about ${Math.round(recentMinutes(s, p))} minutes a game, as a ${roleOf(s, p)} player he expects ${Math.round(expectedMinutes(s, p))}.</p>${talkButtons(s, p)}</div>`).join('') + (T.talks(s).some(T.yourMove) ? `<div class="card"><h3>Talks waiting for you</h3><button data-deals="1">Open talks</button></div>` : '') + bids(s) + friendlies(s);
+  html += `</div>` + (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + (g && !e.fired ? opponentCard(s, g.home === s.club ? g.away : g.home) : '') + pressCard(s) + complaints(s).slice(0, 2).map(p => `<div class="card"><h3>${pname(p)} wants to talk</h3><p>His mood is ${mood(morale(s, p.id)).toLowerCase()}: about ${Math.round(recentMinutes(s, p))} minutes a game, as a ${roleOf(s, p)} player he expects ${Math.round(expectedMinutes(s, p))}.</p>${talkButtons(s, p)}</div>`).join('') + (T.talks(s).some(T.yourMove) ? `<div class="card"><h3>Talks waiting for you</h3><button data-deals="1">Open talks</button></div>` : '') + bids(s) + friendlies(s);
   if (last) {
     const [h, a] = last.teams, won = (h.clubId === s.club) === (h.score > a.score);
     html += `<button class="ghost" data-sub="home:last" style="margin:0 0 10px">Last game: <b class="${won ? 'won' : 'lost'}">${won ? 'W' : 'L'}</b> ${esc(club(h.clubId).short)} ${h.score}–${a.score} ${esc(club(a.clubId).short)}</button>`;
@@ -499,11 +509,13 @@ app.addEventListener('click', e => {
     else { season.live = { v: 8, at: 0, actions: [] }; ui.coach = liveMatch(season); ui.draft = undefined; ui.liveNote = ''; sub.live = 'court'; lastStep = 0; resetCourt(); if (!ui.coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
+  if (season && b.dataset.advice) { Object.assign(season.tactics, JSON.parse(b.dataset.advice)); ui.flash = 'Tactics changed.'; save(); render(); return; }
   if (season && b.dataset.draft !== undefined) { ui.flash = draftPick(season, b.dataset.draft || undefined).text; save(); render(); return; }
   if (season?.live && ui.coach) {
     const { go, talk } = b.dataset;
     if (go === 'play') { advance(go); act_out(); }
     else if (go) { advance(go); skipCourt(courtStep()); }
+    else if (b.dataset.speech) command({ t: 'speech', tone: b.dataset.speech as Tone }, 'You have had your say for this half.');
     else if (talk) command({ t: 'timeout', talk: talk as Talk }, 'No timeout available now.');
     else if (act === 'sub') { if (ui.draft) command({ t: 'five', ids: [...ui.draft] }, 'Pick exactly five players.'); if (!ui.liveNote) ui.draft = undefined; }
     else if (act === 'assist') { command({ t: 'auto' }, ''); ui.draft = undefined; }

@@ -1,3 +1,4 @@
+import { reaction, type Tone } from './speech.ts';
 import { fits } from './fit.ts';
 import { nerve, NERVE_SWING } from './nerve.ts';
 import { drag, OFFENSE, DEFENSE, type Knows } from './system.ts';
@@ -16,16 +17,17 @@ export const TUNE = {
   nba: { possession: 13.3, threes: 1.12, blocks: 1.3, floorFoul: 0.12, shootFoul: 1.17, turnover: 0.91, offReb: -0.07 },
 };
 type Shot = 'rim'|'post'|'mid'|'three';
-interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; liked?: Role; trait?: Trait; swing?: number; fit?: number }
+interface P { p: Player; line: Line; energy: number; on: boolean; target: number; form: number; role?: Role; liked?: Role; trait?: Trait; swing?: number; fit?: number; /** What the last team talk did for him. */ words?: number }
 interface Side {
   club: Club; tac: Tactics; /** The plan the squad's fit was last worked out for. */ fitFor?: Tactics; squad: P[]; score: number; quarters: number[]; fouls: number;
-  manual: boolean; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
+  manual: boolean; /** The period of the last team talk. */ spoke?: number; boost: number; boostLeft: number; timeouts: number; lateTimeouts: number;
   matchups: Record<string, string>; double: string; goTo: string; fouling: boolean;
 }
 export type Talk = 'calm'|'demand'|'encourage';
 export type Command =
   | { t: 'five'; ids: string[] } | { t: 'auto' } | { t: 'tactics'; tactics: Tactics }
   | { t: 'timeout'; talk: Talk } | { t: 'matchup'; attacker: string; defender: string }
+  | { t: 'speech'; tone: Tone }
   | { t: 'double'; id: string } | { t: 'goto'; id: string } | { t: 'fouling'; on: boolean };
 export interface LiveView {
   period: number; clock: number; done: boolean; score: [number, number];
@@ -95,7 +97,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     const value = opts.noFit ? [] : fits(side.squad.map(x => x.p), side.tac);
     side.squad.forEach((x, i) => (x.fit = value[i] ?? 0));
   };
-  const rate = (s: 0|1, x: P, a: Attribute) => (suit(sides[s]), x.fit!) +
+  const rate = (s: 0|1, x: P, a: Attribute) => (suit(sides[s]), x.fit!) + (x.words ?? 0) +
     (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.role && x.role === x.liked ? 1 : 0) + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (x.swing && (opts.big || lateAndClose()) ? x.swing : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
   const lateAndClose = () => period >= 4 && clock < 300 && Math.abs(sides[0].score - sides[1].score) <= 8;
   const on = (s: 0|1) => sides[s].squad.filter(x => x.on);
@@ -426,6 +428,13 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
       for (const x of s.squad) x.on = five.includes(x);
     } else if (c.t === 'auto') { s.manual = false; substitute(); }
     else if (c.t === 'tactics') s.tac = { ...c.tactics };
+    else if (c.t === 'speech') {
+      // Only in the dressing room: before the start and at half-time, once each.
+      if ((period !== 1 && period !== 3) || clock < quarter || s.spoke === period) return false;
+      s.spoke = period;
+      for (const x of s.squad) x.words = reaction(x.p, c.tone, s.score - other.score);
+      log(side, `${s.club.short} team talk`);
+    }
     else if (c.t === 'timeout') {
       const late = period === 4 && clock <= 120;
       if (s.timeouts <= 0 || (late && s.lateTimeouts >= 2)) return false;
@@ -445,6 +454,8 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     return true;
   }
 
+  /** Whether a side may give a team talk now. */
+  const atBreak = (side: 0|1) => !done && (period === 1 || period === 3) && clock >= quarter && sides[side].spoke !== period;
   const view = (): LiveView => ({
     period, clock: Math.max(0, Math.round(clock)), done, score: [sides[0].score, sides[1].score],
     sides: sides.map(s => ({ clubId: s.club.id, tactics: s.tac, manual: s.manual, timeouts: s.timeouts, fouls: s.fouls, matchups: s.matchups, double: s.double, goTo: s.goTo, fouling: s.fouling,
@@ -452,6 +463,6 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
   });
   const teamResult = (s: Side) => ({ clubId: s.club.id, score: s.score, quarters: s.quarters, lines: s.squad.map(x => x.line) });
   const result = (): MatchResult => ({ seed: opts.seed, teams: [teamResult(sides[0]), teamResult(sides[1])], events });
-  return { step, apply, view, result, events, get done() { return done; }, get steps() { return steps; } };
+  return { step, apply, view, atBreak, result, events, get done() { return done; }, get steps() { return steps; } };
 }
 export type Match = ReturnType<typeof createMatch>;
