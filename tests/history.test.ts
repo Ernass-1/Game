@@ -7,6 +7,8 @@ import * as M from '../src/engine/market.ts';
 import { gossip, rumour, payDay } from '../src/engine/history.ts';
 import { Rng } from '../src/engine/rng.ts';
 
+import * as T from '../src/engine/talks.ts';
+
 const d = db as unknown as Database;
 
 test('moves, fees and wages are remembered', () => {
@@ -26,4 +28,10 @@ test('rumours raise what a player asks to stay', () => {
   const talked = mine.players.filter(p => rumour(s, p.id));
   assert.ok(talked.length > 0 && talked.length <= 2);
   assert.ok(talked.every(p => M.asking(s, p, 'starter') >= before.get(p.id)!));
+});
+
+test('a yearly rise is worth something to him and is paid in later seasons', () => {
+  const flat = { salary: 100, years: 3, role: 'bench' as const };
+  assert.ok(T.worth({ ...flat, raise: 10 }) > T.worth(flat));
+  assert.equal(T.worth({ ...flat, years: 1, raise: 10 }), T.worth({ ...flat, years: 1 }));
 });

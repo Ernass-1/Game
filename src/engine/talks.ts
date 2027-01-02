@@ -14,7 +14,7 @@ import { today, DAY } from './clock.ts';
 import type { Season } from './season.ts';
 import type { Player } from './types.ts';
 
-export interface Terms { salary: number; years: number; role: M.Role; bonus?: number; signing?: number; nba?: boolean; option?: boolean; release?: number }
+export interface Terms { salary: number; years: number; role: M.Role; bonus?: number; signing?: number; nba?: boolean; option?: boolean; release?: number; raise?: number }
 export interface Rival { club: string; fee: number; salary: number; years: number }
 export type TalkKind = 'sign'|'buy'|'renew'|'loan'|'loanOut'|'sale'|'trade';
 export interface Talk {
@@ -63,7 +63,9 @@ export function demand(s: Season, p: Player, role: M.Role, years: number, nba = 
   return round10(M.asking(s, p, role) * lengthFactor(p, years) * exit * askingFactor(s) * wished * agentPrice(s, p) * (1 - cityDraw(me) * 0.04));
 }
 /** An offer as yearly money: a playoff bonus is not certain, a signing fee is spread over the deal. */
-export const worth = (t: Terms) => (t.salary + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years) * clauses(t);
+/** Yearly rises he can be offered, in percent. */
+export const RAISES = [0, 5, 10];
+export const worth = (t: Terms) => (t.salary * (1 + (t.raise ?? 0) / 100 * (t.years - 1) * 0.45) + (t.bonus ?? 0) * 0.6 + (t.signing ?? 0) / t.years) * clauses(t);
 /** A release clause is a way out, which he likes; a club option ties him down, which he does not. */
 function clauses(t: Terms) {
   const times = t.release ? t.release / t.salary : 0;
@@ -112,6 +114,7 @@ function badTerms(p: Player, t: Terms): string | undefined {
   if (t.years > maxYears(p)) return `At ${p.age} he can sign for ${maxYears(p)} years at most.`;
   if ((t.bonus ?? 0) < 0 || (t.bonus ?? 0) > t.salary * 0.5) return 'The playoff bonus can be at most half the salary.';
   if (t.release !== undefined && (t.release < t.salary * 2 || t.release > t.salary * 10)) return 'A release clause must be two to ten seasons of salary.';
+  if (!RAISES.includes(t.raise ?? 0)) return 'A yearly rise is 0, 5 or 10 percent.';
   if ((t.signing ?? 0) < 0 || (t.signing ?? 0) > t.salary * 2) return 'The signing fee can be at most two seasons of salary.';
 }
 
@@ -307,7 +310,7 @@ function playerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
   if (t.tries >= limit) { remember(s, p, -1); return close(t, `${p.name} has ended the talks.`, s); }
   const ratio = Math.max(1, best ? best.score * 1.02 : 1);
   const years = t.tries > 1 || Math.abs(terms.years - wantedYears(p)) < 2 ? terms.years : wantedYears(p);
-  const salary = round10(Math.max(0, demand(s, p, terms.role, years, !!terms.nba) * ratio / clauses(terms) - (terms.bonus ?? 0) * 0.6 - (terms.signing ?? 0) / years));
+  const salary = round10(Math.max(0, demand(s, p, terms.role, years, !!terms.nba) * ratio / clauses(terms) - (terms.bonus ?? 0) * 0.6 - (terms.signing ?? 0) / years) / (1 + (terms.raise ?? 0) / 100 * (years - 1) * 0.45));
   t.want = { ...terms, years, salary }; t.stage = 'counter';
   t.note = best && best.score >= mine
     ? `${p.name} has a better offer from ${clubName(s, best.r.club)}. He wants ${M.money(salary)} for ${years} year${years > 1 ? 's' : ''}.`

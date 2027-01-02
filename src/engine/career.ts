@@ -276,7 +276,11 @@ export function startOffseason(s: Season) {
   k.injuries = {}; k.load = {}; k.refused = [];
   for (const c of s.world.clubs) for (const p of [...c.players]) {
     const con = e.contracts[p.id];
-    if (--con.years > 0) continue;
+    if (--con.years > 0) {
+      // Agreed rises take effect with the new season.
+      if (con.raise) con.salary = Math.round(con.salary * (1 + con.raise / 100) / 10) * 10;
+      continue;
+    }
     if (c.id === s.club) {
       const attached = p.hidden.loyalty + (trait(p) === 'loyal' ? 25 : trait(p) === 'ambitious' ? -10 : 0);
       if (attached + rng.int(0, 60) < p.hidden.ambition || morale(s, p.id) < 30 || k.wantsOut?.includes(p.id)) k.refused.push(p.id);

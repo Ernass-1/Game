@@ -89,6 +89,7 @@ export function contractForm(s: Season, p: Player, own: boolean, t: T.Talk | und
     <label>Salary per season (€ thousands)<input type="number" id="salary" inputmode="numeric" min="50" step="10" value="${ask}"></label>
     <label>Signing fee, paid now (€ thousands)<input type="number" id="signing" inputmode="numeric" min="0" step="10" value="${want?.signing ?? 0}"></label>
     <label>Playoff bonus (€ thousands)<input type="number" id="bonus" inputmode="numeric" min="0" step="10" value="${want?.bonus ?? 0}"></label>
+    <label>Yearly rise<select id="raise">${T.RAISES.map(n => `<option value="${n}"${n === (want?.raise ?? 0) ? ' selected' : ''}>${n ? `${n}% each season` : 'None'}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" id="nba"${(want ? want.nba : D.wantsNba(p)) ? ' checked' : ''}> NBA exit clause</label>
     <label class="check"><input type="checkbox" id="option"${want?.option ? ' checked' : ''}> Club option for an extra season</label>
     <label${isNBA(s) ? ' hidden' : ''}>Release clause<select id="release">${[0, 3, 5, 8].map(n => `<option value="${n}"${n === (want?.release ? Math.round(want.release / want.salary) : 0) ? ' selected' : ''}>${n ? `${n} seasons of salary` : 'None'}</option>`).join('')}</select></label></div>

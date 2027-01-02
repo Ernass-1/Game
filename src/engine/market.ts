@@ -19,7 +19,7 @@ import { ATTRIBUTES, type Attribute, type Club, type Player } from './types.ts';
 export interface Contract { salary: number; years: number; bonus?: number; nba?: boolean; loan?: { from: string; salary?: number }; role?: Role;
   /** The injured player he is standing in for. */ temp?: string;
   /** The club may add a season. */ option?: boolean;
-  /** Another club may buy him for this. */ release?: number }
+  /** Another club may buy him for this. */ release?: number; /** Percent the salary goes up each new season. */ raise?: number }
 export interface Entry { round: string; text: string; amount: number }
 export interface Economy {
   contracts: Record<string, Contract>; cash: number; salaryBudget: number;

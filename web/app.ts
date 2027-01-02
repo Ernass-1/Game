@@ -545,7 +545,7 @@ app.addEventListener('click', e => {
   else if (act === 'offer' && ui.open) {
     const val = (id: string) => Math.round(Number((document.getElementById(id) as HTMLInputElement).value));
     const nba = (document.getElementById('nba') as HTMLInputElement).checked;
-    ui.flash = T.propose(season, ui.open, { salary: val('salary'), years: val('years'), role: ui.offerRole, bonus: val('bonus'), signing: val('signing'), nba,
+    ui.flash = T.propose(season, ui.open, { salary: val('salary'), years: val('years'), role: ui.offerRole, bonus: val('bonus'), signing: val('signing'), raise: val('raise') || undefined, nba,
       option: (document.getElementById('option') as HTMLInputElement).checked || undefined, release: val('release') ? val('release') * val('salary') : undefined }).text;
     ui.offerYears = undefined;
   } else if (act === 'meet' && ui.open) { const want = T.talkFor(season, ui.open)?.want; if (want) ui.flash = T.propose(season, ui.open, want).text;
