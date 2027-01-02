@@ -1,3 +1,4 @@
+import * as B from './business.ts';
 import { recordMove, recordFee, rumour, gossip } from './history.ts';
 import { improve } from './clubai.ts';
 import { travel, type Mission } from './scouting.ts';
@@ -88,11 +89,12 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   // An 82-game season pays out the same money in smaller pieces, and each result moves the board less.
   const long = lt && nation(s) === 'nba' ? 36 / NBA_ROUNDS : 1;
   const size = e.salaryBudget; // bigger clubs have bigger crowds and sponsors
-  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) book(s, 'Tickets', (1 + facility(s, 'arena') * 0.12) * long * size * (0.009 + 0.007 * e.confidence / 100) * (stage === 'regular' ? 1 : 1.4));
+  if (mine) B.result(s, won);
+  if (mine && mine.home === s.club && (lt || (stage !== 'semis' && stage !== 'final'))) B.gate(s, mine.away, stage !== 'regular');
   if (mine && won) book(s, 'Prize money', long * size * (stage === 'regular' ? 0.004 : 0.012));
   if ((lt ? s.lt!.champion : s.champion) === s.club) book(s, 'Champions bonus', size * 0.15);
   if (stage === 'regular') {
-    book(s, 'Sponsors and TV', long * size * (lt ? 0.029 : 0.025)); // the domestic season has fewer money games
+    B.roundIncome(s, mine ? won : undefined);
     book(s, 'Salaries', -payroll(s) / (lt ? home(s).rounds : ROUNDS));
     book(s, 'Staff, travel and arena', -long * size * 0.0082);
     book(s, 'Coaching staff', -staffCost(s) / (lt ? home(s).rounds : ROUNDS));
@@ -112,7 +114,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   if (stage === 'regular') {
     const place = table().findIndex(r => r.id === s.club) + 1;
     if (!inRegular) e.confidence = Math.max(0, Math.min(100, e.confidence + (place <= e.goal || (e.goal === 1 && place <= 4) ? 10 : -25)));
-    if (!inRegular) payBonuses(s, place <= (lt ? 8 : 6));
+    if (!inRegular) { payBonuses(s, place <= (lt ? 8 : 6)); B.seasonBonus(s, place <= e.goal); }
     aiMoves(s);
     if (windowOpen(s)) gossip(s, new Rng((s.seed + s.round * 6131 + s.career.year) >>> 0));
     makeBid(s, new Rng((s.seed + s.round * 7907) >>> 0), 0.12);
@@ -246,6 +248,7 @@ export function wageProblem(s: Season, id: string, salary: number, extra = 0): s
   // In the NBA you may go over the cap to keep your own players, but new ones have to fit the rules.
   const nbaClub = isNBA(s);
   if (nbaClub && !own && !room(s, salary)) return `Over the salary cap of ${money(salaryCap(s))}. You can offer ${midLevelLeft(s) ? `up to ${money(midLevel(s))} with your mid-level exception` : `only the minimum, ${money(minimumSalary(s))}`}.`;
+  if (!own && e.cash < -e.salaryBudget * 0.1) return 'The league has stopped new signings until the club’s debts are paid.';
   // The budget holds for everyone. Only two things may pass it: keeping a player for no more than he
   // costs now, and a minimum contract when an NBA squad is short.
   const limit = e.salaryBudget, cover = nbaClub && salary <= minimumSalary(s) && roster(s).length < 12;

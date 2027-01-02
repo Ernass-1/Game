@@ -1,3 +1,4 @@
+import { summer as ticketSummer, type Business } from './business.ts';
 import { payDay, forgetPlayer, ocean, type Abroad, type Move, type Rumour } from './history.ts';
 import { improve } from './clubai.ts';
 import { drift } from './positions.ts';
@@ -39,6 +40,8 @@ export interface Injury { until: number /* the day he is fit again */; name: str
 export interface Honour { year: number; champion: string; club: string; wins: number; losses: number; place: number; mvp: string; scorer: string; young: string; defender?: string; five?: string[] }
 export interface Career {
   /** Levels of the buildings you have paid for. */ facilities?: Partial<Record<Facility, number>>;
+  business?: Business;
+  /** The average rating the world started at. */ level?: number;
   /** NBA: the salary cap, and the year the mid-level exception was last used. */ cap?: number; midLevel?: number;
   year: number; injuries: Record<string, Injury>; training: Focus; plans: Record<string, Focus>;
   /** How hard you train, and how much each of your players has played lately. */ intensity?: Intensity; load?: Record<string, { minutes: number; at: number }>;
@@ -158,6 +161,9 @@ export function develop(s: Season, share: number, rng: Rng) {
   // Club quality counts against the rest of the world, so that a world which improves does not feed on itself.
   const usual = s.world.clubs.reduce((t, c) => t + c.strength, 0) / s.world.clubs.length;
   const stats = allStats(s);
+  // A world that has got better than it began grows more slowly, so ratings do not creep up for ever.
+  const level = s.world.clubs.reduce((t, c) => t + c.players.reduce((n, p) => n + M.overall(p), 0), 0) / s.world.clubs.reduce((n, c) => n + c.players.length, 0);
+  const damp = Math.max(0.7, 1 - Math.max(0, level - (s.career.level ??= level)) * 0.08);
   for (const { p, c } of all) {
     const before = M.overall(p), t = stats[p.id];
     const minutes = t && t.g ? t.sec / 60 / Math.max(t.g, 10) : c ? 4 : 2;
@@ -168,7 +174,7 @@ export function develop(s: Season, share: number, rng: Rng) {
     const coaching = own ? (1 + edge(s, 'assistant') * 0.3) * (p.age <= 22 ? 1 + edge(s, 'youth') * 1.5 : 1) * (1 + facility(s, 'training') * 0.08) * (hasStyle(s, 'developer') ? 1.12 : 1) * intensity(s).growth : 1;
     const growth = room > 0 ? Math.max(0, room * pace(p) * (1 + effort * 0.8) + rng.normal(0, 1.2)) * coaching * by(p, { professional: 1.15, lazy: 0.8, competitive: 1.05 })
       // Hunger matters as much as talent, and a good veteran alongside helps.
-      * (1 + (p.hidden.ambition - 60) / 300) * (c && mentor(p, c.players) ? 1.12 : 1) : 0;
+      * (1 + (p.hidden.ambition - 60) / 300) * (c && mentor(p, c.players) ? 1.12 : 1) * damp : 0;
     const decline = fade(p) * by(p, { professional: 0.85, lazy: 1.15 });
     for (const a of ATTRIBUTES) {
       const weight = focus.length === 0 ? 1 : focus.includes(a) ? 2 : 0.75;
@@ -322,7 +328,7 @@ export function takeJob(s: Season, clubId: string) {
   const e = s.economy, wages = M.payroll(s);
   for (const p of M.roster(s)) if (e.contracts[p.id].years <= 0) e.contracts[p.id].years = 1;
   Object.assign(e, { salaryBudget: Math.round(wages * 1.12 / 10) * 10, cash: Math.round(wages * 0.2), ledger: [], bids: [], friendlies: [], scouting: [], knowledge: {}, confidence: 60, fired: false, staff: undefined });
-  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined, facilities: undefined });
+  Object.assign(s.career, { morale: {}, recent: {}, promises: {}, talked: {}, academy: undefined, academyLevel: undefined, press: undefined, asked: undefined, facilities: undefined, business: undefined });
   e.confidence = patience(s);
   s.career.offers = []; s.career.refused = []; s.career.wantsOut = []; s.career.listed = []; s.career.plans = {}; s.lineup = defaultLineup(s.world.clubs.find(c => c.id === clubId)!);
 }
@@ -343,6 +349,7 @@ function joinLeague(s: Season, db: Database) {
 export function startNextSeason(s: Season, db?: Database): boolean {
   if (s.stage !== 'offseason' || s.economy.fired) return false;
   const e = s.economy, k = s.career, rng = new Rng((s.seed + k.year * 92821) >>> 0);
+  ticketSummer(s);
   if (db) {
     // Clubs met for the first time have had their squads all along.
     const known = new Set(s.world.clubs.map(c => c.id));

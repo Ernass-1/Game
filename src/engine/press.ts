@@ -1,4 +1,5 @@
 // Questions from journalists, and the things you can ask the board for.
+import { FACILITIES, MAX_LEVEL, facility, type Facility } from './facilities.ts';
 import { roster, book, money, GOALS, type Reply, bottomGoal } from './market.ts';
 import { morale } from './morale.ts';
 import { primary, nation } from './domestic.ts';
@@ -72,11 +73,12 @@ export function pressAfterGame(s: Season, result: MatchResult) {
   if (topic) { p.question = { topic, at: p.played, player: topic === 'star' ? star.id : undefined }; p.asked = p.played; }
 }
 
-export type Ask = 'budget'|'cash'|'patience';
+export type Ask = 'budget'|'cash'|'patience'|'building';
 export const ASKS: Record<Ask, { label: string; does: string; needs: number }> = {
   budget: { label: 'Raise the salary budget', does: '8% more for salaries. Costs some of the board’s trust.', needs: 65 },
   cash: { label: 'Ask for a cash injection', does: 'Cash for buyouts, worth 5% of the salary budget. Costs trust.', needs: 50 },
   patience: { label: 'Ask for an easier goal', does: 'A lower target for this season, with a 5% smaller salary budget. Early in the season only.', needs: 35 },
+  building: { label: 'Ask for a building project', does: 'The owner pays to upgrade your weakest facility. Costs a lot of trust.', needs: 75 },
 };
 
 const ladder = (s: Season) => (primary(s) === 'lt' ? (nation(s) === 'nba' ? [1, 8, 16, 25] : nation(s) === 'lt' ? [1, 4, 8, 9] : [1, 4, 8, bottomGoal(s)]) : [1, 6, 10, 17]);
@@ -89,11 +91,14 @@ export function askBoard(s: Season, ask: Ask): Reply {
   if (ask === 'patience' && (s.stage !== 'regular' || s.round > 10)) return { ok: false, text: 'It is too late in the season to change the goal.' };
   const next = ladder(s)[ladder(s).indexOf(e.goal) + 1];
   if (ask === 'patience' && !next) return { ok: false, text: 'The goal cannot get any lower.' };
+  const weakest = (Object.keys(FACILITIES) as Facility[]).sort((a, b) => facility(s, a) - facility(s, b))[0];
+  if (ask === 'building' && facility(s, weakest) >= MAX_LEVEL) return { ok: false, text: 'There is nothing left to build.' };
   asked[ask] = year;
   if (e.confidence < rule.needs) { trust(s, -2); return { ok: false, text: `The board says no. They need to be at least ${rule.needs}% confident in you.` }; }
   const share = (f: number) => Math.round(e.salaryBudget * f / 10) * 10;
   if (ask === 'budget') { e.salaryBudget += share(0.08); trust(s, -8); return { ok: true, text: `Agreed. The salary budget is now ${money(e.salaryBudget)}.` }; }
   if (ask === 'cash') { const sum = share(0.05); book(s, 'Board cash injection', sum); trust(s, -10); return { ok: true, text: `Agreed. The owner adds ${money(sum)}.` }; }
+  if (ask === 'building') { (s.career.facilities ??= {})[weakest] = facility(s, weakest) + 1; trust(s, -15); return { ok: true, text: `Agreed. ${FACILITIES[weakest].label} is now level ${facility(s, weakest)}.` }; }
   e.goal = next; e.salaryBudget -= share(0.05); trust(s, -4);
   return { ok: true, text: `Agreed. The new goal: ${GOALS[next].toLowerCase()}.` };
 }

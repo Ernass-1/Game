@@ -1,3 +1,4 @@
+import * as B from '../src/engine/business.ts';
 import { squadPage, inbox, rules } from './ui/league.ts';
 import type { Tone } from '../src/engine/speech.ts';
 import { preview } from '../src/engine/preview.ts';
@@ -452,7 +453,7 @@ function render() {
 let confirmQuit = false;
 app.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-  const { club: pick, tab: to, act, player: who, squad: look, job, sell, keep, month, sub: section, pos, counter, deals, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build } = b.dataset;
+  const { club: pick, tab: to, act, player: who, squad: look, job, sell, keep, month, sub: section, pos, counter, deals, mood: chat, hire: staffPick, promote: up, drop, press: reply, ask, build, price, sponsor: deal, loan } = b.dataset;
   // Any button stops the days passing.
   const wasSimming = !!sim, stopped = sim; stopSim();
   const wasWatching = ui.watching; stopWatching();
@@ -496,6 +497,7 @@ app.addEventListener('click', e => {
     A.release(season, drop); ui.flash = ''; save(); render(); return;
   }
   if (season && reply) { ui.flash = P.answer(season, Number(reply)).text; save(); render(); return; }
+  if (season && (price || deal || loan)) { ui.flash = (price ? B.setPrice(season, Number(price)) : deal ? B.sign(season, deal as B.Sponsor) : B.borrow(season)).text; save(); render(); return; }
   if (season && build) { ui.flash = Fac.upgrade(season, build as Fac.Facility).text; save(); render(); return; }
   if (season && ask) { ui.flash = P.askBoard(season, ask as P.Ask).text; save(); render(); return; }
   if (month) { ui.calMonth = (ui.calMonth ?? 0) + Number(month); render(); return; }
@@ -507,7 +509,7 @@ app.addEventListener('click', e => {
   if (job && season) { C.takeJob(season, job); ui.flash = `You are now the coach of ${club(job).name}.`; last = undefined; save(); render(); scrollTo(0, 0); return; }
   if (season && act === 'coach') {
     if (season.lineup.starters.length !== 5) tab = 'team';
-    else { season.live = { v: 8, at: 0, actions: [] }; ui.coach = liveMatch(season); ui.draft = undefined; ui.liveNote = ''; sub.live = 'court'; lastStep = 0; resetCourt(); if (!ui.coach) delete season.live; }
+    else { season.live = { v: 9, at: 0, actions: [] }; ui.coach = liveMatch(season); ui.draft = undefined; ui.liveNote = ''; sub.live = 'court'; lastStep = 0; resetCourt(); if (!ui.coach) delete season.live; }
     save(); render(); scrollTo(0, 0); return;
   }
   if (season && b.dataset.advice) { Object.assign(season.tactics, JSON.parse(b.dataset.advice)); ui.flash = 'Tactics changed.'; save(); render(); return; }

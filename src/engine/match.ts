@@ -69,7 +69,7 @@ export interface Options { /** How well each side knows its choices; left out, i
   homeRoles?: Record<string, Role>; awayRoles?: Record<string, Role>;
   /** Which sides are run by a coach who calls timeouts and adjusts tactics during the game. */
   ai?: [boolean, boolean]; /** Computer coaches may press. */ aiPress?: boolean; /** Games saved part way by an older version have no fast breaks. */ noBreaks?: boolean;
-  /** A knockout game. */ big?: boolean; /** Games saved part way by an older version ignore nerves. */ noNerves?: boolean; /** And how players fit the plan. */ noFit?: boolean }
+  /** A knockout game. */ big?: boolean; /** Games saved part way by an older version ignore nerves. */ noNerves?: boolean; /** And how players fit the plan. */ noFit?: boolean; /** How much the home crowd adds: 1 is usual. */ crowd?: number }
 
 export function simulateMatch(homeClub: Club, awayClub: Club, opts: Options): MatchResult {
   const match = createMatch(homeClub, awayClub, opts);
@@ -98,7 +98,7 @@ export function createMatch(homeClub: Club, awayClub: Club, opts: Options) {
     side.squad.forEach((x, i) => (x.fit = value[i] ?? 0));
   };
   const rate = (s: 0|1, x: P, a: Attribute) => (suit(sides[s]), x.fit!) + (x.words ?? 0) +
-    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.role && x.role === x.liked ? 1 : 0) + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (x.swing && (opts.big || lateAndClose()) ? x.swing : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge : 0);
+    (x.p.ratings[a] + roleBonus(x.p, x.role, a)) * (0.82 + 0.18 * x.energy / 100) + x.form + sides[s].boost + (x.role && x.role === x.liked ? 1 : 0) + (x.trait === 'competitive' && lateAndClose() ? 3 : 0) + (x.swing && (opts.big || lateAndClose()) ? x.swing : 0) + (s === 0 && !opts.neutral ? TUNE.homeEdge * (opts.crowd ?? 1) : 0);
   const lateAndClose = () => period >= 4 && clock < 300 && Math.abs(sides[0].score - sides[1].score) <= 8;
   const on = (s: 0|1) => sides[s].squad.filter(x => x.on);
   const avg = (s: 0|1, a: Attribute) => { const f = on(s); return f.reduce((t, x) => t + rate(s, x, a), 0) / f.length; };

@@ -6,7 +6,7 @@ export type Facility = 'training'|'medical'|'arena';
 export const FACILITIES: Record<Facility, { label: string; does: string }> = {
   training: { label: 'Training centre', does: 'Your players develop 8% faster per level' },
   medical: { label: 'Medical centre', does: '12% fewer injuries per level' },
-  arena: { label: 'Arena', does: '12% more ticket money per level' },
+  arena: { label: 'Arena', does: 'More seats and 12% more ticket money per level' },
 };
 export const MAX_LEVEL = 3;
 export const facility = (s: Season, id: Facility) => s.career.facilities?.[id] ?? 0;

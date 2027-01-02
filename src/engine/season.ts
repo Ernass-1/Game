@@ -1,3 +1,4 @@
+import { crowdBoost } from './business.ts';
 import { arrivals, record, played as settled } from './settling.ts';
 import { gameDate } from './calendar.ts';
 import { learn, type Knows } from './system.ts';
@@ -207,6 +208,7 @@ function setup(s: Season, g: Game): Match {
     aiPress: !(isHome || isAway) || !s.live || (s.live.v ?? 0) >= 3,
     noBreaks: (isHome || isAway) && !!s.live && (s.live.v ?? 0) < 6,
     big: g.stage !== 'regular' || s.slot === 'cup', noNerves: (isHome || isAway) && !!s.live && (s.live.v ?? 0) < 7, noFit: (isHome || isAway) && !!s.live && (s.live.v ?? 0) < 8,
+    ...(isHome && (!s.live || (s.live.v ?? 0) >= 9) && { crowd: crowdBoost(s, g.away, g.stage !== 'regular') }),
     ai: s.live && !s.live.v && (isHome || isAway) ? undefined : [!isHome, !isAway],
   });
 }
