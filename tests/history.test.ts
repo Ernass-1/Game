@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import db from '../src/data/database.json' with { type: 'json' };
+import type { Database } from '../src/engine/types.ts';
+import { newSeason } from '../src/engine/season.ts';
+import * as M from '../src/engine/market.ts';
+import { gossip, rumour, payDay } from '../src/engine/history.ts';
+import { Rng } from '../src/engine/rng.ts';
+
+const d = db as unknown as Database;
+
+test('moves, fees and wages are remembered', () => {
+  const s = newSeason(d, 'tgal', 3), p = s.world.freeAgents[0];
+  s.economy.cash = 1e6;
+  M.sign(s, p.id, { salary: 200, years: 2 }, 50);
+  assert.deepEqual(s.career.moves![p.id], [{ year: s.career.year, to: 'tgal', salary: 200, years: 2, fee: 50 }]);
+  payDay(s); payDay(s);
+  assert.equal(s.career.earned![p.id], 400);
+});
+
+test('rumours raise what a player asks to stay', () => {
+  const s = newSeason(d, 'tgal', 3), rng = new Rng(2);
+  const mine = s.world.clubs.find(c => c.id === s.club)!;
+  const before = new Map(mine.players.map(p => [p.id, M.asking(s, p, 'starter')]));
+  for (let i = 0; i < 100; i++) gossip(s, rng);
+  const talked = mine.players.filter(p => rumour(s, p.id));
+  assert.ok(talked.length > 0 && talked.length <= 2);
+  assert.ok(talked.every(p => M.asking(s, p, 'starter') >= before.get(p.id)!));
+});

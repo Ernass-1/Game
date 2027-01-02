@@ -1,3 +1,4 @@
+import { rumour } from './history.ts';
 import { goal } from './goals.ts';
 import { listed, wantsOut } from './morale.ts';
 import { tradeOffer, acceptOffer } from './trade.ts';
@@ -87,12 +88,15 @@ export function makeBid(s: Season, rng: Rng, chance: number) {
   }
   const players = (available.length ? available : byAbility(M.roster(s))).filter(p => !e.contracts[p.id].loan && !e.contracts[p.id].temp && e.contracts[p.id].years > 0 && !open.some(b => b.player === p.id) && !s.talks?.some(t => t.id === p.id && t.stage !== 'closed')).slice(0, 8);
   if (!players.length) return;
-  const p = rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
+  // Talk in the papers often comes before a real offer.
+  const talked = players.filter(x => rumour(s, x.id));
+  const p = talked.length && rng.chance(0.5) ? rng.pick(talked) : rng.pick(players), me = s.world.clubs.find(c => c.id === s.club)!;
   const buyers = s.world.clubs.filter(c => c.id !== s.club && !c.lower && c.strength >= me.strength - (available.length ? 20 : 5) && c.players.length < M.MAX_ROSTER
     && M.overall(p) > M.overall(byAbility(c.players)[available.length ? 11 : 7] ?? p));
   if (!buyers.length) return;
   // Nobody pays over the odds for a man you are trying to move.
-  const buyer = rng.pick(buyers), fee = round10(M.buyout(s, p.id) * (available.length ? 0.8 + rng.next() * 0.35 : 1 + rng.next() * 0.5));
+  const linked = buyers.find(c => c.id === rumour(s, p.id)?.club);
+  const buyer = linked ?? rng.pick(buyers), fee = round10(M.buyout(s, p.id) * (available.length ? 0.8 + rng.next() * 0.35 : 1 + rng.next() * 0.5));
   open.push({ player: p.id, club: buyer.id, fee, until: s.round + 1 });
   e.news.unshift(`${buyer.name} made an offer for ${p.name}`);
 }

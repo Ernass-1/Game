@@ -1,3 +1,4 @@
+import { rumour } from './history.ts';
 import { nerve } from './nerve.ts';
 import { preferredRole, preferredPace } from './roles.ts';
 import { goal } from './goals.ts';
@@ -56,6 +57,7 @@ export function feelings(s: Season, p: Player, game?: { won: boolean; played: bo
   // A bad run weighs on some far more than others.
   const streak = game ? game.streak : s.career.streak ?? 0;
   if (streak >= 3) add('The losing run is on his mind', { clutch: 0.1, steady: -0.2, nervy: -0.6 }[nerve(p)]);
+  if (rumour(s, p.id) && p.hidden.ambition > 60) add('Distracted by transfer talk', -0.25);
   // A proven player wonders about a coach who has done little.
   if (overall(p) >= 76 && s.career.reputation < overall(p) - 40) add('Doubts a coach with your record', -0.25);
   if (s.career.intensity === 'hard' && (trait(p) === 'lazy' || p.age >= 32)) add('Finds your training too hard', -0.25);

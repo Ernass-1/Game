@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { rumour } from '../../src/engine/history.ts';
 import { agent, standing, standingWord, MANNERS } from '../../src/engine/agents.ts';
 import { unwilling, dreamLabel } from '../../src/engine/wishes.ts';
 import { ATTRIBUTES, type Attribute } from '../../src/engine/types.ts';
@@ -186,6 +187,17 @@ function wishLine(s: Season, p: Player) {
     + (why ? `<p class="warn">Unlikely to join you: he ${esc(why)}. Only far more money would change that.</p>` : '');
 }
 
+/** Talk about him now, and where he has been since your career began. */
+function pastCard(s: Season, p: Player) {
+  const talk = rumour(s, p.id), moves = s.career.moves?.[p.id] ?? [], earned = s.career.earned?.[p.id];
+  const name = (id?: string) => (id ? esc(s.world.clubs.find(c => c.id === id)?.name ?? id) : 'free agency');
+  const linked = talk ? `<p class="warn">Linked with ${name(talk.club)}.</p>` : '';
+  if (!moves.length && !earned) return linked;
+  return linked + `<div class="card"><h3>Career</h3>` + [...moves].reverse().map(m =>
+    `<p><small>${m.year}: ${name(m.from)} → ${name(m.to)}${m.loan ? ' on loan' : ''}, ${M.money(m.salary)} for ${m.years} year${m.years > 1 ? 's' : ''}${m.fee ? `, fee ${M.money(m.fee)}` : ''}</small></p>`).join('')
+    + (earned ? `<p><small>Earned since your career began: ${M.money(earned)}</small></p>` : '') + `</div>`;
+}
+
 /** Where the scouting department is looking. */
 function missionCard(s: Season) {
   const m = s.economy.mission, option = (v: string, label: string, chosen: string) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${esc(label)}</option>`;
@@ -240,5 +252,5 @@ export function player(s: Season, p: Player) {
     return `<div class="rating"><span>${words(a)}</span>${chip([lo, hi])}</div>`;
   }).join('') + `</div>`).join('');
   const view = current('player', ['ratings', 'contract', 'stats']);
-  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + (known ? `<p><b>Likes to play:</b> ${ROLES[preferredRole(p)].label}${preferredPace(p) ? `, at a ${preferredPace(p)} pace` : ''}</p>` + `<p><b>Under pressure:</b> ${NERVES[nerve(p)].label}. <small>${NERVES[nerve(p)].hint}</small></p>` + development(s, p) : '') + (known ? report(s, p) : '') + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
+  return intro + `<p><b>Character:</b> ${!known ? 'unknown until your scouts know him better' : t ? `${TRAITS[t].label}. <small>${TRAITS[t].hint}</small>` : 'nothing that stands out'}</p>` + (known ? `<p><b>Ambition:</b> ${GOALS[goal(p, isNBA(s))].label}. <small>${GOALS[goal(p, isNBA(s))].hint}</small></p>` : '') + (known ? `<p><b>Likes to play:</b> ${ROLES[preferredRole(p)].label}${preferredPace(p) ? `, at a ${preferredPace(p)} pace` : ''}</p>` + `<p><b>Under pressure:</b> ${NERVES[nerve(p)].label}. <small>${NERVES[nerve(p)].hint}</small></p>` + development(s, p) : '') + (known ? report(s, p) : '') + pastCard(s, p) + seg('player', [['ratings', 'Ratings'], ['contract', own ? 'Contract' : 'Talks'], ['stats', 'Stats']]) + (view === 'stats' ? playerStats(s, p) : view === 'ratings' ? (ui.flash ? `<p class="card" role="status">${esc(ui.flash)}</p>` : '') + `<div class="groups">${groups}</div>` : html);
 }

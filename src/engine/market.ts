@@ -1,3 +1,4 @@
+import { recordMove, recordFee, rumour, gossip } from './history.ts';
 import { improve } from './clubai.ts';
 import { travel, type Mission } from './scouting.ts';
 import { goal } from './goals.ts';
@@ -113,6 +114,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
     if (!inRegular) e.confidence = Math.max(0, Math.min(100, e.confidence + (place <= e.goal || (e.goal === 1 && place <= 4) ? 10 : -25)));
     if (!inRegular) payBonuses(s, place <= (lt ? 8 : 6));
     aiMoves(s);
+    if (windowOpen(s)) gossip(s, new Rng((s.seed + s.round * 6131 + s.career.year) >>> 0));
     makeBid(s, new Rng((s.seed + s.round * 7907) >>> 0), 0.12);
   }
   // No board keeps a coach who has barely won a game by mid-season.
@@ -153,7 +155,7 @@ export function move(s: Season, id: string, to: string | undefined, contract?: C
   if (from?.id === s.club && to !== s.club) forget(s, id);
   if (from) from.players = from.players.filter(x => x.id !== id);
   else s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== id);
-  if (to) { s.world.clubs.find(c => c.id === to)!.players.push(p); s.economy.contracts[id] = contract!; }
+  if (to) { s.world.clubs.find(c => c.id === to)!.players.push(p); s.economy.contracts[id] = contract!; recordMove(s, id, from?.id, to, contract!); }
   else { s.world.freeAgents.push(p); delete s.economy.contracts[id]; }
   if (from?.id === s.club || to === s.club) fixLineup(s);
 }
@@ -190,7 +192,9 @@ export function asking(s: Season, p: Player, role: Role): number {
   const appeal = 1 + (73 - me.strength) * 0.012; // weaker clubs must pay more
   const stay = clubOf(s, p.id)?.id === s.club ? (1 - p.hidden.loyalty / 700) * by(p, { loyal: 0.92 }) : 1;
   const sulk = clubOf(s, p.id)?.id === s.club ? 1 + Math.max(0, 60 - morale(s, p.id)) * 0.005 : 1;
-  return round10(value(p) * roleFactor * appeal * stay * sulk * by(p, { ambitious: 1.06 }) * aim(p, me.strength) * 1.02);
+  // A man being talked about knows his price has gone up.
+  const noticed = clubOf(s, p.id)?.id === s.club && rumour(s, p.id) ? 1.08 : 1;
+  return round10(value(p) * noticed * roleFactor * appeal * stay * sulk * by(p, { ambitious: 1.06 }) * aim(p, me.strength) * 1.02);
 }
 
 /** The fee that buys a player out of his contract. */
@@ -256,6 +260,7 @@ export function sign(s: Season, id: string, contract: Contract, fee = 0, signing
   const how = isNBA(s) ? room(s, contract.salary) : 'cap';
   if (fee) book(s, `Transfer: ${p.name}`, -fee);
   move(s, id, s.club, contract);
+  recordFee(s, id, fee);
   if (how === 'mid-level') s.career.midLevel = s.career.year;
   delete e.knowledge[id];
   e.scouting = e.scouting.filter(x => x !== id);

@@ -1,3 +1,4 @@
+import { payDay, forgetPlayer, type Move, type Rumour } from './history.ts';
 import { improve } from './clubai.ts';
 import { drift } from './positions.ts';
 import { settlingLeft, settlingPenalty, record } from './settling.ts';
@@ -52,6 +53,7 @@ export interface Career {
   press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+  /** Past moves, career earnings and current transfer talk. */ moves?: Record<string, Move[]>; earned?: Record<string, number>; rumours?: Record<string, Rumour>;
   /** What each agent thinks of you. */ agents?: Record<string, number>;
   /** Defeats in a row. */ streak?: number;
   /** The season in which each player last changed position. */ moved?: Record<string, number>;
@@ -211,6 +213,7 @@ export function startOffseason(s: Season) {
   const awards = seasonAwards(s);
   k.history.unshift({ year: k.year, champion: champion ?? '', club: s.club, wins: me.w, losses: me.l, place, ...awards });
   recordSeason(s);
+  payDay(s);
   releaseCover(s);
   // The places go to the clubs whether or not the coach kept his job.
   const earned = qualify(s), europe = e.fired ? undefined : earned;
@@ -252,7 +255,7 @@ export function startOffseason(s: Season) {
     if (own) k.report.push(`${p.name} has retired.`);
     const c = k.totals[p.id];
     if (c && c.pts >= 800) k.hall.push({ name: c.name, games: c.games, pts: c.pts });
-    delete k.totals[p.id]; delete k.seasons?.[p.id]; delete k.awards?.[p.id]; delete e.contracts[p.id]; delete k.plans[p.id];
+    forgetPlayer(s, p.id); delete k.totals[p.id]; delete k.seasons?.[p.id]; delete k.awards?.[p.id]; delete e.contracts[p.id]; delete k.plans[p.id];
     for (const club of s.world.clubs) club.players = club.players.filter(x => x.id !== p.id);
     s.world.freeAgents = s.world.freeAgents.filter(x => x.id !== p.id);
   }
