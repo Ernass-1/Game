@@ -103,7 +103,7 @@ export function dealCard(s: Season, p: Player) {
   const owner = M.clubOf(s, p.id), own = owner?.id === s.club, t = T.talkFor(s, p.id);
   const extras = own ? couldPlay(p).map(x => `<button class="ghost" data-act="play-${x}">Train him as ${x}</button>`).join('') + `<button class="ghost" data-act="list">${listed(s, p.id) ? 'Take him off the transfer list' : 'Put him on the transfer list'}</button>` + `<button class="ghost" data-act="release">Release (cost ${M.money(M.releaseCost(s, p.id))})</button>` + (p.age <= D.LOAN_OUT_AGE && s.stage === 'regular' && !isNBA(s) ? '<button class="ghost" data-act="loanOut">Offer him on loan</button>' : '')
     : `<button class="ghost" data-act="scout">${s.economy.scouting.includes(p.id) ? 'Recall scout' : 'Scout this player'}</button>`;
-  const rivals = t?.rivals.length && t.stage !== 'closed' ? `<p><small>Also interested: ${t.rivals.map(r => esc(club(r.club).name)).join(', ')}</small></p>` : '';
+  const rivals = t?.rivals.length && t.stage !== 'closed' ? `<p><small>Also interested: ${t.rivals.map(r => (r.club === 'nba' ? 'an NBA team' : esc(club(r.club).name))).join(', ')}</small></p>` : '';
   const walk = '<button class="ghost" data-act="withdraw">Walk away</button>';
   const card = (title: string, body: string) => `<div class="card"><h3>${title}</h3>${body}${extras}</div>`;
   if (t && T.waiting(t)) return card(TALK_NAMES[t.kind], `<p>${esc(t.note)}</p><p><b>Answer in about ${daysUntil(s, t.due)}.</b> Press Continue to move on.</p>`

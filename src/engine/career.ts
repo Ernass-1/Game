@@ -1,4 +1,4 @@
-import { payDay, forgetPlayer, type Move, type Rumour } from './history.ts';
+import { payDay, forgetPlayer, ocean, type Abroad, type Move, type Rumour } from './history.ts';
 import { improve } from './clubai.ts';
 import { drift } from './positions.ts';
 import { settlingLeft, settlingPenalty, record } from './settling.ts';
@@ -53,6 +53,7 @@ export interface Career {
   press?: Press; asked?: Record<string, number>;
   seasons?: Record<string, SeasonLine[]>; awards?: Record<string, string[]>; records?: Records;
   report: string[]; offers: string[]; refused: string[]; developedHalf: boolean;
+  /** Gone to the NBA. */ abroad?: Abroad[];
   /** Past moves, career earnings and current transfer talk. */ moves?: Record<string, Move[]>; earned?: Record<string, number>; rumours?: Record<string, Rumour>;
   /** What each agent thinks of you. */ agents?: Record<string, number>;
   /** Defeats in a row. */ streak?: number;
@@ -262,6 +263,7 @@ export function startOffseason(s: Season) {
 
   returnLoans(s);
   k.report.push(...nbaExits(s, rng));
+  if (!isNBA(s)) k.report.push(...ocean(s, rng, M.overall));
   for (const m of drift(s.world.clubs, s.world.freeAgents, rng)) if (m.club?.id === s.club) k.report.push(`${m.p.name} has grown from a ${m.from} into a ${m.p.pos}.`);
 
   // New generation, and trim the weakest unsigned players so the pool stays a manageable size.

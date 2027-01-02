@@ -4,7 +4,7 @@ import db from '../src/data/database.json' with { type: 'json' };
 import type { Database } from '../src/engine/types.ts';
 import { newSeason } from '../src/engine/season.ts';
 import * as M from '../src/engine/market.ts';
-import { gossip, rumour, payDay } from '../src/engine/history.ts';
+import { gossip, rumour, payDay, leaveForNba, ocean } from '../src/engine/history.ts';
 import { Rng } from '../src/engine/rng.ts';
 
 import * as T from '../src/engine/talks.ts';
@@ -34,4 +34,16 @@ test('a yearly rise is worth something to him and is paid in later seasons', () 
   const flat = { salary: 100, years: 3, role: 'bench' as const };
   assert.ok(T.worth({ ...flat, raise: 10 }) > T.worth(flat));
   assert.equal(T.worth({ ...flat, years: 1, raise: 10 }), T.worth({ ...flat, years: 1 }));
+});
+
+test('young stars leave for the NBA and some come back', () => {
+  const s = newSeason(d, 'tgal', 3), rng = new Rng(4);
+  const star = s.world.clubs[1].players[0];
+  star.age = 22; star.hidden.ambition = 90;
+  for (const a of Object.keys(star.ratings) as (keyof typeof star.ratings)[]) star.ratings[a] = 85;
+  leaveForNba(s, star.id, rng);
+  assert.ok(!s.world.clubs.some(c => c.players.includes(star)) && s.career.abroad!.length === 1);
+  s.career.year += 4;
+  ocean(s, rng, M.overall);
+  assert.ok(s.world.freeAgents.includes(star) && star.age === 26);
 });

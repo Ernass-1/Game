@@ -1,4 +1,5 @@
 // Negotiations: clubs and players take a few days to answer, rivals bid against you, and either side can counter.
+import { NBA, leaveForNba } from './history.ts';
 import { agent, agentPrice, remember, MANNERS } from './agents.ts';
 import { clubNation } from './domestic.ts';
 import { unwilling, dream, PERSUADED } from './wishes.ts';
@@ -36,7 +37,7 @@ const no = (text: string): M.Reply => ({ ok: false, text });
 const yes = (text: string): M.Reply => ({ ok: true, text });
 const hash = (text: string) => { let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 const dice = (s: Season, key: string) => new Rng((s.seed ^ hash(`${key}:${today(s)}`)) >>> 0);
-const clubName = (s: Season, id: string) => s.world.clubs.find(c => c.id === id)!.name;
+const clubName = (s: Season, id: string) => (id === NBA ? 'an NBA team' : s.world.clubs.find(c => c.id === id)!.name);
 const byAbility = (players: Player[]) => [...players].sort((a, b) => M.overall(b) - M.overall(a));
 
 export const talks = (s: Season) => (s.talks ??= []);
@@ -126,6 +127,8 @@ function findRivals(s: Season, p: Player, rng: Rng): Rival[] {
   // The better he is, the likelier a fight for him.
   const chance = Math.max(0.08, Math.min(0.85, (ovr - 55) / 35));
   const out: Rival[] = [];
+  // The NBA watches Europe's young stars too.
+  if (!isNBA(s) && D.wantsNba(p) && ovr >= 80 && rng.chance(0.5)) out.push({ club: NBA, fee: owner ? round10(M.buyout(s, p.id) * 0.9) : 0, salary: round10(M.value(p) * 1.25), years: 3 });
   for (let i = 0; i < 3 && keen.length && rng.chance(chance * (i ? 0.45 : 1)); i++) {
     const c = keen.splice(rng.int(0, keen.length - 1), 1)[0];
     out.push({ club: c.id, fee: owner ? round10(M.buyout(s, p.id) * (0.85 + rng.next() * 0.45)) : 0,
@@ -257,7 +260,8 @@ function close(t: Talk, note: string, s: Season, won = false) {
 /** He joins a rival. */
 function lose(s: Season, t: Talk, r: Rival) {
   const p = M.findPlayer(s, t.id)!;
-  M.move(s, t.id, r.club, { salary: r.salary, years: r.years });
+  if (r.club === NBA) leaveForNba(s, t.id, dice(s, t.id));
+  else M.move(s, t.id, r.club, { salary: r.salary, years: r.years });
   close(t, `${p.name} chose ${clubName(s, r.club)}.`, s);
 }
 
@@ -287,6 +291,8 @@ function sellerAnswer(s: Season, t: Talk, p: Player, rng: Rng) {
 
 /** How much a player likes an offer beyond the money in it. */
 function pull(s: Season, p: Player, clubId: string) {
+  // The lure of the best league in the world.
+  if (clubId === NBA) return 1 + 0.15 * (p.hidden.ambition / 100);
   const c = s.world.clubs.find(x => x.id === clubId)!;
   return 1 + (c.strength - 73) * 0.012 * (0.5 + p.hidden.ambition / 100) + cityDraw(c) * 0.05;
 }
