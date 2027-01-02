@@ -36,6 +36,40 @@ export const recentMinutes = (s: Season, p: Player) => s.career.recent?.[p.id] ?
 /** The most respected voice in the dressing room. */
 export const leader = (s: Season): Player | undefined => [...roster(s)].sort((a, b) => b.ratings.leadership - a.ratings.leadership)[0];
 
+export interface Feeling { text: string; change: number }
+/**
+ * What is on a player's mind apart from his minutes, and how much each thing moves his mood after a game.
+ * Without a `game` it lists only the lasting things, for the screen.
+ */
+export function feelings(s: Season, p: Player, game?: { won: boolean; played: boolean; streak: number }): Feeling[] {
+  const out: Feeling[] = [], add = (text: string, change: number) => out.push({ text, change });
+  const aim = goal(p, isNBA(s)), club = s.world.clubs.find(c => c.id === s.club)!;
+  if (game && aim === 'titles') add(game.won ? 'Enjoys winning' : 'Hates losing', game.won ? 0.25 : -0.25);
+  // A man who wants to start, and is good enough to think he should, feels every game on the bench.
+  if (aim === 'starter' && !s.lineup.starters.includes(p.id) && roster(s).filter(x => overall(x) > overall(p)).length < 8) add('Wants to be in the starting five', -0.4);
+  // Being used the way he likes to play matters, if he is on the floor to notice.
+  if (!game || game.played) {
+    const given = s.roles?.[p.id], pace = preferredPace(p);
+    if (given) given === preferredRole(p) ? add('Has the role he wants', 0.15) : add('Would rather play another role', -0.3);
+    if (pace && s.tactics.pace !== 'normal') s.tactics.pace === pace ? add('Likes the pace you play', 0.1) : add('Dislikes the pace you play', -0.2);
+  }
+  // A bad run weighs on some far more than others.
+  const streak = game ? game.streak : s.career.streak ?? 0;
+  if (streak >= 3) add('The losing run is on his mind', { clutch: 0.1, steady: -0.2, nervy: -0.6 }[nerve(p)]);
+  // A proven player wonders about a coach who has done little.
+  if (overall(p) >= 76 && s.career.reputation < overall(p) - 40) add('Doubts a coach with your record', -0.25);
+  if (s.career.intensity === 'hard' && (trait(p) === 'lazy' || p.age >= 32)) add('Finds your training too hard', -0.25);
+  // The ambitious look around if the club is not at their level.
+  if (p.hidden.ambition > 65 && overall(p) >= club.strength + 5) add('Feels the club is too small for him', -0.3);
+  else if (!isNBA(s) && aim === 'titles' && overall(p) >= 74 && club.noEL && !club.ec && !club.cl) add('Wants to play in Europe', -0.2);
+  // A friend in the room helps, and someone he cannot stand wears on him.
+  for (const other of roster(s)) if (other !== p) {
+    const x = bond(p, other);
+    if (x) add(x === 'friends' ? `Friends with ${other.name}` : `Does not get on with ${other.name}`, x === 'friends' ? 0.15 : -0.25);
+  }
+  return out;
+}
+
 export function moraleAfterGame(s: Season, result: MatchResult) {
   const side = result.teams[0].clubId === s.club ? 0 : 1, mine = result.teams[side];
   if (mine.clubId !== s.club) return;
@@ -52,20 +86,7 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     const average = (recent[p.id] = recentMinutes(s, p) * 0.75 + minutes * 0.25);
     const before = morale(s, p.id), short = expected - average;
     let change = won ? 0.6 : -0.6;
-    const aim = goal(p, isNBA(s));
-    if (aim === 'titles') change += won ? 0.25 : -0.25;
-    // A man who wants to start, and is good enough to think he should, feels every game on the bench.
-    if (aim === 'starter' && !s.lineup.starters.includes(p.id) && roster(s).filter(x => overall(x) > overall(p)).length < 8) change -= 0.4;
-    // Being used the way he likes to play matters, if he is on the floor to notice.
-    if (minutes > 0) {
-      const given = s.roles?.[p.id], pace = preferredPace(p);
-      if (given) change += given === preferredRole(p) ? 0.15 : -0.3;
-      if (pace && s.tactics.pace !== 'normal') change += s.tactics.pace === pace ? 0.1 : -0.2;
-    }
-    // A bad run weighs on some far more than others.
-    if ((k.streak ?? 0) >= 3) change += { clutch: 0.1, steady: -0.2, nervy: -0.6 }[nerve(p)];
-    // A friend in the room helps, and someone he cannot stand wears on him.
-    for (const other of roster(s)) if (other !== p) { const x = bond(p, other); change += x === 'friends' ? 0.15 : x === 'dislike' ? -0.25 : 0; }
+    for (const g of feelings(s, p, { won, played: minutes > 0, streak: k.streak ?? 0 })) change += g.change;
     if (short > 5) change -= Math.min(2.5, short / 5) * (0.6 + p.hidden.ambition / 150) * by(p, { ambitious: 1.25 });
     else change += (68 - before) * 0.08 + 0.2;
     if (boss && boss.id !== p.id) change += bossMood >= 70 ? 0.3 : bossMood < UNHAPPY ? -0.6 : 0;
@@ -76,7 +97,9 @@ export function moraleAfterGame(s: Season, result: MatchResult) {
     let now = before + change;
     const promise = promises[p.id];
     if (promise) {
-      promise.total += minutes; promise.played++;
+      // Fouling out is not the coach going back on his word.
+      const fouledOut = (mine.lines.find(l => l.id === p.id)?.pf ?? 0) >= (isNBA(s) ? 6 : 5);
+      promise.total += fouledOut ? Math.max(minutes, promise.minutes) : minutes; promise.played++;
       if (--promise.games <= 0) {
         const kept = promise.total / promise.played >= promise.minutes - 1;
         now += kept ? 8 : -22;

@@ -1,4 +1,5 @@
 // Transfers, talks, trades and the player page.
+import { feelings } from '../../src/engine/morale.ts';
 import { nerve, NERVES } from '../../src/engine/nerve.ts';
 import { couldPlay } from '../../src/engine/positions.ts';
 import { settlingLeft } from '../../src/engine/settling.ts';
@@ -132,8 +133,15 @@ export function moodCard(s: Season, p: Player) {
   const role = roleOf(s, p), promise = s.career.promises?.[p.id];
   return `<div class="card"><div class="row"><b>Mood ${moodChip(morale(s, p.id))}</b><small>${leader(s)?.id === p.id ? 'Dressing room leader' : ''}</small></div><p><small>As a ${role} player he expects about ${Math.round(expectedMinutes(s, p))} minutes and gets ${Math.round(recentMinutes(s, p))}.`
     + (promise ? ` Promised ${promise.minutes} minutes: ${promise.games} game(s) left, average so far ${promise.played ? Math.round(promise.total / promise.played) : '—'}.` : '') + `</small></p>`
+    + onHisMind(s, p)
     + (wantsOut(s, p.id) ? '<p class="warn">He has asked for a transfer. If his mood recovers he may change his mind.</p>' : '') + bondLine(s, p)
     + (canTalk(s, p) ? talkButtons(s, p) : '') + `</div>`;
+}
+
+/** His reasons, worst first. Friendships have their own line. */
+function onHisMind(s: Season, p: Player) {
+  const list = feelings(s, p).filter(f => !f.text.startsWith('Friends with') && !f.text.startsWith('Does not get on')).sort((a, b) => a.change - b.change);
+  return list.length ? `<p><small>${list.map(f => `<span${f.change < 0 ? ' class="warn"' : ''}>${esc(f.text)}</span>`).join(' · ')}</small></p>` : '';
 }
 
 /** When he blooms, and who in the squad is teaching him or learning from him. */
