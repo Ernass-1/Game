@@ -1,3 +1,4 @@
+import { travel, type Mission } from './scouting.ts';
 import { goal } from './goals.ts';
 import { facility } from './facilities.ts';
 import { by } from './traits.ts';
@@ -21,7 +22,7 @@ export interface Entry { round: string; text: string; amount: number }
 export interface Economy {
   contracts: Record<string, Contract>; cash: number; salaryBudget: number;
   ledger: Entry[]; news: string[];
-  scouting: string[]; knowledge: Record<string, number>;
+  scouting: string[]; knowledge: Record<string, number>; mission?: Mission;
   goal: number; confidence: number; fired: boolean;
   staff?: Record<StaffRole, StaffMember>;
   bids?: Bid[]; friendlies?: Friendly[];
@@ -97,6 +98,7 @@ export function afterRound(s: Season, stage: Stage, played: Game[]) {
   }
   for (const id of e.scouting) e.knowledge[id] = Math.min(1, (e.knowledge[id] ?? 0) + 0.25 * (1 + edge(s, 'scout') * 2));
   e.scouting = e.scouting.filter(id => e.knowledge[id] < 1 && clubOf(s, id)?.id !== s.club);
+  travel(s);
 
   if (mine) {
     const strength = (id: string) => s.world.clubs.find(c => c.id === id)!.strength;

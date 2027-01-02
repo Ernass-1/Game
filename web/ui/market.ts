@@ -1,4 +1,6 @@
 // Transfers, talks, trades and the player page.
+import { regions, covered, speciality, SPECIALITIES, FOCUSES, type Focus } from '../../src/engine/scouting.ts';
+import { staff } from '../../src/engine/staff.ts';
 import { potential, shape, tips, price } from '../../src/engine/report.ts';
 import { fits, demands } from '../../src/engine/fit.ts';
 import { feelings } from '../../src/engine/morale.ts';
@@ -115,7 +117,7 @@ export function market(s: Season) {
   const tabs: [string, string][] = [['buy', 'Sign players'], ['tips', 'Scout tips'], ['talks', openTalks(s) ? `Talks (${openTalks(s)})` : 'Talks'], ...(isNBA(s) ? [['trade', 'Trade'] as [string, string]] : [])];
   const top = seg('market', tabs), view = current('market', tabs.map(x => x[0]));
   if (view === 'trade') return `<h2>Trades</h2>` + top + tradeView(s);
-  if (view === 'tips') return `<h2>Scout tips</h2>` + top + `<p>Young players your budget could reach. Their potential is the scouts’ estimate: send a scout from a player’s Talks tab to narrow it.</p>`
+  if (view === 'tips') return `<h2>Scout tips</h2>` + top + `<p>Young players your budget could reach. Their potential is the scouts’ estimate: send a scout from a player’s Talks tab to narrow it.</p>` + missionCard(s)
     + scroll(head(`<th>Player</th><td>OVR</td><td>Could be</td><td>Age</td><td>Price</td>`) + tips(s).map(p =>
       `<tr><th>${s.economy.scouting.includes(p.id) ? '🔎 ' : ''}${pname(p)}<br><small>${shape(s, p).good.slice(0, 2).map(words).join(', ')}</small></th><td>${chip(M.known(s, p, 'overall'))}</td><td>${range(potential(s, p))}</td><td>${p.age}</td><td>${M.money(price(s, p))}</td></tr>`).join(''));
   if (view === 'talks') return `<h2>Talks</h2>` + top + bids(s) + talkList(s);
@@ -147,6 +149,15 @@ export function moodCard(s: Season, p: Player) {
 function onHisMind(s: Season, p: Player) {
   const list = feelings(s, p).filter(f => !f.text.startsWith('Friends with') && !f.text.startsWith('Does not get on')).sort((a, b) => a.change - b.change);
   return list.length ? `<p><small>${list.map(f => `<span${f.change < 0 ? ' class="warn"' : ''}>${esc(f.text)}</span>`).join(' · ')}</small></p>` : '';
+}
+
+/** Where the scouting department is looking. */
+function missionCard(s: Season) {
+  const m = s.economy.mission, option = (v: string, label: string, chosen: string) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${esc(label)}</option>`;
+  const seen = m ? covered(s, m) : [], known = seen.filter(p => (s.economy.knowledge[p.id] ?? 0) >= 0.5).length;
+  return `<div class="card"><h3>Scouting mission</h3><p><small>${esc(staff(s).scout.name)}: ${SPECIALITIES[speciality(s)]}</small></p>`
+    + `<label>Region<select id="mission">${option('', 'Nowhere', m?.region ?? '')}${regions(s).map(([v, l]) => option(v, l, m?.region ?? '')).join('')}</select></label>`
+    + (m ? `<label>Looking for<select id="mission-focus">${(Object.keys(FOCUSES) as Focus[]).map(f => option(f, FOCUSES[f], m.focus)).join('')}</select></label><p><small>Well enough known to judge character: ${known} of ${seen.length}. Reports build up after every matchday.</small></p>` : '') + `</div>`;
 }
 
 /** The scouts’ summary of a player. */

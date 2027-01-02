@@ -1,3 +1,4 @@
+import type { Focus } from '../src/engine/scouting.ts';
 import type { Position } from '../src/engine/types.ts';
 import { retrain } from '../src/engine/positions.ts';
 import { toggleListed } from '../src/engine/morale.ts';
@@ -626,6 +627,8 @@ app.addEventListener('change', e => {
   const { tactic, start, min } = el.dataset;
   if (el.id === 'span') { span = el.value; return; }
   if (el.id === 'auto') { stopSim(); autoGames = (el as HTMLInputElement).checked; try { localStorage.setItem('bm-auto', autoGames ? '1' : '0'); } catch { /* not remembered */ } render(); return; }
+  if (el.id === 'mission') { const e = season.economy; e.mission = el.value ? { region: el.value, focus: e.mission?.focus ?? 'all' } : undefined; save(); render(); return; }
+  if (el.id === 'mission-focus' && season.economy.mission) { season.economy.mission.focus = el.value as Focus; save(); render(); return; }
   if (el.id === 'intensity') { season.career.intensity = el.value as C.Intensity; save(); return; }
   if (el.id === 'training') { season.career.training = el.value as C.Focus; save(); return; }
   if (el.id === 'plan' && ui.open) { if (el.value) season.career.plans[ui.open] = el.value as C.Focus; else delete season.career.plans[ui.open]; save(); return; }
